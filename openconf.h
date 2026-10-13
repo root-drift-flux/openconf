@@ -1,0 +1,118 @@
+#ifndef OPENCONF_H
+#define OPENCONF_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Opaque parsed configuration document. */
+typedef struct openconf_document openconf_document;
+
+typedef enum {
+    OC_OK = 0,
+    OC_NOT_FOUND = 1,
+    OC_INVALID_ARGUMENT = -1,
+    OC_OUT_OF_MEMORY = -2,
+    OC_SYNTAX_ERROR = -3,
+    OC_DUPLICATE_KEY = -4
+} openconf_status;
+
+typedef enum {
+    OC_ERROR_NONE = 0,
+    OC_ERROR_INVALID_BYTE,
+    OC_ERROR_LINE_ENDING,
+    OC_ERROR_SECTION_NAME,
+    OC_ERROR_MISSING_EQUALS,
+    OC_ERROR_INVALID_KEY,
+    OC_ERROR_INVALID_VALUE,
+    OC_ERROR_INVALID_ESCAPE,
+    OC_ERROR_DUPLICATE_KEY
+} openconf_error_code;
+
+typedef struct {
+    size_t line;
+    size_t column;
+    openconf_error_code code;
+    char message[160];
+} openconf_error;
+
+typedef enum {
+    OPENCONF_DUPLICATES_ERROR = 0,
+    OPENCONF_DUPLICATES_LAST_WINS = 1
+} openconf_duplicate_policy;
+
+typedef struct {
+    openconf_duplicate_policy duplicate_policy;
+} openconf_options;
+
+/*
+ * Parses size bytes from data as a strict INI document. data may be NULL only
+ * when size is 0. The input is not modified and does not need to be
+ * NUL-terminated. NULL options select OPENCONF_DUPLICATES_ERROR.
+ *
+ * On success returns OC_OK and stores a newly owned document in *out_document.
+ * If out_document is NULL the input is validated only: the document is built
+ * and then discarded, and OC_OK is returned on a valid input.
+ * If out_error is non-NULL it is zero-initialized on success.
+ * On parse failure returns OC_SYNTAX_ERROR or OC_DUPLICATE_KEY, stores NULL in
+ * *out_document, and fills *out_error (when provided) with a 1-based line and
+ * byte column, an error code, and a NUL-terminated message. Resource failures
+ * return OC_OUT_OF_MEMORY with line and column 0 and error code
+ * OC_ERROR_NONE. Invalid arguments return OC_INVALID_ARGUMENT and, when
+ * out_document is non-NULL, store NULL.
+ */
+openconf_status openconf_parse(const char *data, size_t size,
+                               const openconf_options *options,
+                               openconf_document **out_document,
+                               openconf_error *out_error);
+
+/* Frees a document and every owned string. Passing NULL is allowed. */
+void openconf_destroy(openconf_document *document);
+
+/*
+ * Looks up key in section and stores a borrowed value pointer in *out_value.
+ * NULL section selects the global section. Empty section name "" and empty key
+ * are invalid arguments. A section or key with characters outside the grammar
+ * is well formed as a query and simply not found.
+ *
+ * Returns OC_OK when found, OC_NOT_FOUND when absent without changing
+ * *out_value, OC_INVALID_ARGUMENT for invalid pointers or names, and
+ * OC_OUT_OF_MEMORY when a long lookup key cannot be allocated. The returned
+ * pointer is owned by document and remains valid until openconf_destroy.
+ */
+openconf_status openconf_get(const openconf_document *document,
+                             const char *section, const char *key,
+                             const char **out_value);
+
+/* Returns the number of effective entries, or 0 when document is NULL. */
+size_t openconf_entry_count(const openconf_document *document);
+
+/*
+ * Visits one effective entry. section, key, and value are borrowed strings
+ * valid for the duration of the callback and until the document is destroyed.
+ * Modifying or destroying the document during traversal is invalid.
+ */
+typedef void (*openconf_visit_fn)(const char *section, const char *key,
+                                  const char *value, void *context);
+
+/*
+ * Calls visit once for every effective entry in unspecified order. context is
+ * passed through unchanged and may be NULL. Returns OC_INVALID_ARGUMENT when
+ * document or visit is NULL.
+ */
+openconf_status openconf_foreach(const openconf_document *document,
+                                 openconf_visit_fn visit, void *context);
+
+/* Returns a stable static description of a status value. */
+const char *openconf_status_string(openconf_status status);
+
+/* Returns a stable static description of an error code value. */
+const char *openconf_error_code_string(openconf_error_code code);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
