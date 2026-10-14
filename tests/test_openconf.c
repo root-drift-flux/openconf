@@ -1,0 +1,375 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "openconf.h"
+
+/*
+ * Expected statuses, lines, columns, and codes below are derived from the
+ * normative grammar and the column rules in docs/DESIGN.md. They
+ * are not copied from the implementation output.
+ */
+
+static int failures;
+static char sentinel_document_storage;
+
+#define CHECK(condition)                                               \
+    do {                                                               \
+        if (!(condition)) {                                            \
+            fprintf(stderr, "check failed: %s at %s:%d\n", #condition, \
+                    __FILE__, __LINE__);                               \
+            failures++;                                                \
+        }                                                              \
+    } while (0)
+
+typedef struct {
+    const char *name;
+    const char *input;
+    size_t size;
+    size_t line;
+    size_t column;
+    openconf_status status;
+    openconf_error_code code;
+} diag_case;
+
+#define DIAG(name, input, status, line, column, code) \
+    { name, input, sizeof(input) - 1, line, column, status, code }
+
+/*
+ * A value outside every enum range. It is read through a volatile object so
+ * that static analysis does not treat the out-of-range cast as a constant.
+ */
+static volatile int invalid_enum_value;
+
+static const diag_case diag_cases[] = {
+    DIAG("line 1 grammar before later nul", "k v\nx = \0\n", OC_SYNTAX_ERROR, 1,
+         3, OC_ERROR_MISSING_EQUALS),
+    DIAG("empty section", "[]\n", OC_SYNTAX_ERROR, 1, 2, OC_ERROR_SECTION_NAME),
+    DIAG("unterminated section", "[a\n", OC_SYNTAX_ERROR, 1, 3,
+         OC_ERROR_SECTION_NAME),
+    DIAG("bare bracket", "[\n", OC_SYNTAX_ERROR, 1, 2, OC_ERROR_SECTION_NAME),
+    DIAG("space in section", "[a b]\n", OC_SYNTAX_ERROR, 1, 3,
+         OC_ERROR_SECTION_NAME),
+    DIAG("slash in section", "[a/b]\n", OC_SYNTAX_ERROR, 1, 3,
+         OC_ERROR_SECTION_NAME),
+    DIAG("space before close bracket", "[s  \n", OC_SYNTAX_ERROR, 1, 3,
+         OC_ERROR_SECTION_NAME),
+    DIAG("trailing text after section", "[a]x\n", OC_SYNTAX_ERROR, 1, 4,
+         OC_ERROR_SECTION_NAME),
+    DIAG("key starts with equals", "=x\n", OC_SYNTAX_ERROR, 1, 1,
+         OC_ERROR_INVALID_KEY),
+    DIAG("bang in key", "ke!y=1\n", OC_SYNTAX_ERROR, 1, 3,
+         OC_ERROR_INVALID_KEY),
+    DIAG("high byte after key",
+         "a\xff"
+         "b=1\n",
+         OC_SYNTAX_ERROR, 1, 2, OC_ERROR_INVALID_KEY),
+    DIAG("key without equals at end", "key\n", OC_SYNTAX_ERROR, 1, 4,
+         OC_ERROR_MISSING_EQUALS),
+    DIAG("key then word", "key value\n", OC_SYNTAX_ERROR, 1, 5,
+         OC_ERROR_MISSING_EQUALS),
+    DIAG("key then tab at end", "key\t\n", OC_SYNTAX_ERROR, 1, 5,
+         OC_ERROR_MISSING_EQUALS),
+    DIAG("key then letter", "k a=1\n", OC_SYNTAX_ERROR, 1, 3,
+         OC_ERROR_MISSING_EQUALS),
+    DIAG("raw tab in unquoted", "k = a\tb\n", OC_SYNTAX_ERROR, 1, 6,
+         OC_ERROR_INVALID_VALUE),
+    DIAG("inline quote in unquoted", "k = a\"b\n", OC_SYNTAX_ERROR, 1, 6,
+         OC_ERROR_INVALID_VALUE),
+    DIAG("duplicate in global", "k=1\nk=2\n", OC_DUPLICATE_KEY, 2, 1,
+         OC_ERROR_DUPLICATE_KEY),
+    DIAG("duplicate after merged section", "[s]\nk=1\n[s]\nk=2\n",
+         OC_DUPLICATE_KEY, 4, 1, OC_ERROR_DUPLICATE_KEY),
+    DIAG("duplicate indented", "  k=1\n  k=2\n", OC_DUPLICATE_KEY, 2, 3,
+         OC_ERROR_DUPLICATE_KEY),
+    DIAG("missing equals after crlf", "a=1\r\nkey\r\n", OC_SYNTAX_ERROR, 2, 4,
+         OC_ERROR_MISSING_EQUALS),
+    DIAG("partial bom is not skipped", "\xEF\xBBk=1\n", OC_SYNTAX_ERROR, 1, 1,
+         OC_ERROR_INVALID_KEY),
+};
+
+static void run_diagnostic_table(void)
+{
+    size_t count = sizeof(diag_cases) / sizeof(diag_cases[0]);
+    for (size_t i = 0; i < count; i++) {
+        const diag_case *c = &diag_cases[i];
+        static char storage_guard;
+        openconf_document *doc = (openconf_document *)&storage_guard;
+        openconf_error err;
+        memset(&err, 0xAA, sizeof(err));
+
+        openconf_status status =
+            openconf_parse(c->input, c->size, NULL, &doc, &err);
+        if (status != c->status || doc != NULL || err.line != c->line ||
+            err.column != c->column || err.code != c->code) {
+            fprintf(stderr,
+                    "diagnostic case '%s': status=%s line=%zu column=%zu "
+                    "code=%s expected status=%s line=%zu column=%zu code=%s\n",
+                    c->name, openconf_status_string(status), err.line,
+                    err.column, openconf_error_code_string(err.code),
+                    openconf_status_string(c->status), c->line, c->column,
+                    openconf_error_code_string(c->code));
+            failures++;
+        }
+        CHECK(err.message[0] != '\0');
+    }
+}
+
+static void parse_ok(const char *data, size_t size, openconf_document **doc)
+{
+    openconf_error err;
+    memset(&err, 0x55, sizeof(err));
+    openconf_status status = openconf_parse(data, size, NULL, doc, &err);
+    CHECK(status == OC_OK);
+    CHECK(*doc != NULL);
+    CHECK(err.line == 0 && err.column == 0 && err.code == OC_ERROR_NONE);
+    CHECK(err.message[0] == '\0');
+}
+
+static void expect_value(const openconf_document *doc, const char *section,
+                         const char *key, const char *expected)
+{
+    const char *value = NULL;
+    openconf_status status = openconf_get(doc, section, key, &value);
+    CHECK(status == OC_OK);
+    if (status == OC_OK) {
+        CHECK(value != NULL && strcmp(value, expected) == 0);
+    }
+}
+
+static void expect_absent(const openconf_document *doc, const char *section,
+                          const char *key)
+{
+    const char *value = (const char *)&sentinel_document_storage;
+    openconf_status status = openconf_get(doc, section, key, &value);
+    CHECK(status == OC_NOT_FOUND);
+    CHECK(value == (const char *)&sentinel_document_storage);
+}
+
+static void test_empty_and_comments(void)
+{
+    openconf_document *doc = NULL;
+    parse_ok("", 0, &doc);
+    CHECK(openconf_entry_count(doc) == 0);
+    openconf_destroy(doc);
+
+    const char *only_comments = " \t \n;c\n#d\n\n   \t\n";
+    parse_ok(only_comments, strlen(only_comments), &doc);
+    CHECK(openconf_entry_count(doc) == 0);
+    openconf_destroy(doc);
+
+    parse_ok("\xEF\xBB\xBF", 3, &doc);
+    CHECK(openconf_entry_count(doc) == 0);
+    openconf_destroy(doc);
+}
+
+static void test_bom_crlf_and_final_line(void)
+{
+    openconf_document *doc = NULL;
+    const char *bom = "\xEF\xBB\xBFk=1\n";
+    parse_ok(bom, strlen(bom), &doc);
+    CHECK(openconf_entry_count(doc) == 1);
+    expect_value(doc, NULL, "k", "1");
+    openconf_destroy(doc);
+
+    const char *crlf = "a=1\r\nb=2\r\n";
+    parse_ok(crlf, strlen(crlf), &doc);
+    CHECK(openconf_entry_count(doc) == 2);
+    expect_value(doc, NULL, "a", "1");
+    expect_value(doc, NULL, "b", "2");
+    openconf_destroy(doc);
+
+    const char *no_newline = "a=1";
+    parse_ok(no_newline, strlen(no_newline), &doc);
+    CHECK(openconf_entry_count(doc) == 1);
+    expect_value(doc, NULL, "a", "1");
+    openconf_destroy(doc);
+}
+
+static void test_sections_and_global_scope(void)
+{
+    openconf_document *doc = NULL;
+    const char *global_then_section = "g=1\n[s]\ng=2\n";
+    parse_ok(global_then_section, strlen(global_then_section), &doc);
+    CHECK(openconf_entry_count(doc) == 2);
+    expect_value(doc, NULL, "g", "1");
+    expect_value(doc, "s", "g", "2");
+    expect_absent(doc, "s", "missing");
+    expect_absent(doc, "t", "g");
+    openconf_destroy(doc);
+
+    const char *merged = "[s]\na=1\n[s]\nb=2";
+    parse_ok(merged, strlen(merged), &doc);
+    CHECK(openconf_entry_count(doc) == 2);
+    expect_value(doc, "s", "a", "1");
+    expect_value(doc, "s", "b", "2");
+    openconf_destroy(doc);
+
+    const char *names = "[Az_.09-]\nA.b-c_D9=1\n";
+    parse_ok(names, strlen(names), &doc);
+    expect_value(doc, "Az_.09-", "A.b-c_D9", "1");
+    openconf_destroy(doc);
+
+    const char *independent = "[a]\nk=1\n[b]\nk=2\n";
+    parse_ok(independent, strlen(independent), &doc);
+    CHECK(openconf_entry_count(doc) == 2);
+    expect_value(doc, "a", "k", "1");
+    expect_value(doc, "b", "k", "2");
+    openconf_destroy(doc);
+
+    const char *header_spacing = "  [s]  \n\tx=1\n";
+    parse_ok(header_spacing, strlen(header_spacing), &doc);
+    expect_value(doc, "s", "x", "1");
+    openconf_destroy(doc);
+}
+
+static void test_long_values_and_keys(void)
+{
+    enum { LONG_VALUE = 70000, LONG_KEY = 4000 };
+    char *text = malloc((size_t)LONG_KEY + (size_t)LONG_VALUE + 8u);
+    CHECK(text != NULL);
+    if (text == NULL) {
+        return;
+    }
+    size_t pos = 0;
+    for (int i = 0; i < LONG_KEY; i++) {
+        text[pos++] = 'k';
+    }
+    text[pos++] = '=';
+    for (int i = 0; i < LONG_VALUE; i++) {
+        text[pos++] = 'v';
+    }
+    text[pos++] = '\n';
+
+    openconf_document *doc = NULL;
+    parse_ok(text, pos, &doc);
+    CHECK(openconf_entry_count(doc) == 1);
+    char *key = malloc((size_t)LONG_KEY + 1u);
+    CHECK(key != NULL);
+    if (key != NULL) {
+        memset(key, 'k', LONG_KEY);
+        key[LONG_KEY] = '\0';
+        const char *value = NULL;
+        CHECK(openconf_get(doc, NULL, key, &value) == OC_OK);
+        if (value != NULL) {
+            CHECK(strlen(value) == LONG_VALUE);
+        }
+        free(key);
+    }
+    openconf_destroy(doc);
+    free(text);
+}
+
+static void visit_count(const char *section, const char *key, const char *value,
+                        void *context)
+{
+    int *count = context;
+    (void)section;
+    (void)key;
+    (void)value;
+    (*count)++;
+}
+
+typedef struct {
+    int count;
+    int saw_global_k;
+    int saw_s_k;
+} visit_state;
+
+static void visit_state_fn(const char *section, const char *key,
+                           const char *value, void *context)
+{
+    visit_state *state = context;
+    state->count++;
+    if (section[0] == '\0' && strcmp(key, "k") == 0 &&
+        strcmp(value, "g") == 0) {
+        state->saw_global_k++;
+    }
+    if (strcmp(section, "s") == 0 && strcmp(key, "k") == 0 &&
+        strcmp(value, "x") == 0) {
+        state->saw_s_k++;
+    }
+}
+
+static void test_foreach_and_lookup_lifetime(void)
+{
+    openconf_document *doc = NULL;
+    const char *text = "k=g\n[s]\nk=x\nm=1\n";
+    parse_ok(text, strlen(text), &doc);
+
+    visit_state state = { 0, 0, 0 };
+    CHECK(openconf_foreach(doc, visit_state_fn, &state) == OC_OK);
+    CHECK(state.count == 3);
+    CHECK(state.saw_global_k == 1);
+    CHECK(state.saw_s_k == 1);
+
+    int count = 0;
+    CHECK(openconf_foreach(doc, visit_count, &count) == OC_OK);
+    CHECK(count == 3);
+    CHECK(openconf_entry_count(doc) == 3);
+
+    const char *first = NULL;
+    const char *second = NULL;
+    CHECK(openconf_get(doc, NULL, "k", &first) == OC_OK);
+    CHECK(openconf_get(doc, NULL, "k", &second) == OC_OK);
+    CHECK(first == second);
+    openconf_destroy(doc);
+}
+
+static void test_status_strings(void)
+{
+    CHECK(strcmp(openconf_status_string(OC_OK), "ok") == 0);
+    CHECK(strcmp(openconf_status_string(OC_NOT_FOUND), "not found") == 0);
+    CHECK(strcmp(openconf_status_string(OC_INVALID_ARGUMENT),
+                 "invalid argument") == 0);
+    CHECK(strcmp(openconf_status_string(OC_OUT_OF_MEMORY), "out of memory") ==
+          0);
+    CHECK(strcmp(openconf_status_string(OC_SYNTAX_ERROR), "syntax error") == 0);
+    CHECK(strcmp(openconf_status_string(OC_DUPLICATE_KEY), "duplicate key") ==
+          0);
+    CHECK(strncmp(openconf_status_string((openconf_status)invalid_enum_value),
+                  "unknown", 7) == 0);
+
+    CHECK(strcmp(openconf_error_code_string(OC_ERROR_NONE), "none") == 0);
+    CHECK(strcmp(openconf_error_code_string(OC_ERROR_DUPLICATE_KEY),
+                 "duplicate key") == 0);
+    CHECK(strncmp(openconf_error_code_string(
+                      (openconf_error_code)invalid_enum_value),
+                  "unknown", 7) == 0);
+}
+
+static void test_success_clears_error(void)
+{
+    openconf_document *doc = NULL;
+    openconf_error err;
+    memset(&err, 0x7A, sizeof(err));
+    CHECK(openconf_parse("a=1\n", 4, NULL, &doc, &err) == OC_OK);
+    CHECK(err.line == 0 && err.column == 0);
+    CHECK(err.code == OC_ERROR_NONE);
+    CHECK(err.message[0] == '\0');
+    openconf_destroy(doc);
+}
+
+int main(void)
+{
+    invalid_enum_value = 99;
+    run_diagnostic_table();
+    test_empty_and_comments();
+    test_bom_crlf_and_final_line();
+    test_sections_and_global_scope();
+    test_long_values_and_keys();
+    test_foreach_and_lookup_lifetime();
+    test_status_strings();
+    test_success_clears_error();
+
+    if (failures != 0) {
+        fprintf(stderr, "%d check(s) failed\n", failures);
+        return 1;
+    }
+    puts("all openconf unit tests passed");
+    return 0;
+}
