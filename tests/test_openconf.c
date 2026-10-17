@@ -76,6 +76,24 @@ static const diag_case diag_cases[] = {
          OC_ERROR_MISSING_EQUALS),
     DIAG("key then letter", "k a=1\n", OC_SYNTAX_ERROR, 1, 3,
          OC_ERROR_MISSING_EQUALS),
+    DIAG("text after closing quote", "k = \"abc\" x\n", OC_SYNTAX_ERROR, 1, 11,
+         OC_ERROR_INVALID_VALUE),
+    DIAG("unterminated quote", "k = \"abc\n", OC_SYNTAX_ERROR, 1, 5,
+         OC_ERROR_INVALID_VALUE),
+    DIAG("quote ends at cr lf", "k=\"a\r\n", OC_SYNTAX_ERROR, 1, 3,
+         OC_ERROR_INVALID_VALUE),
+    DIAG("unknown escape", "k = \"\\q\"\n", OC_SYNTAX_ERROR, 1, 6,
+         OC_ERROR_INVALID_ESCAPE),
+    DIAG("escape decodes to nul", "k = \"\\x00\"\n", OC_SYNTAX_ERROR, 1, 6,
+         OC_ERROR_INVALID_ESCAPE),
+    DIAG("non hex escape digit", "k = \"\\x4g\"\n", OC_SYNTAX_ERROR, 1, 6,
+         OC_ERROR_INVALID_ESCAPE),
+    DIAG("short hex escape", "k = \"\\x4\"\n", OC_SYNTAX_ERROR, 1, 6,
+         OC_ERROR_INVALID_ESCAPE),
+    DIAG("escape at end of line", "k = \"ab\\\n", OC_SYNTAX_ERROR, 1, 8,
+         OC_ERROR_INVALID_ESCAPE),
+    DIAG("raw tab in quotes", "k = \"a\tb\"\n", OC_SYNTAX_ERROR, 1, 7,
+         OC_ERROR_INVALID_VALUE),
     DIAG("raw tab in unquoted", "k = a\tb\n", OC_SYNTAX_ERROR, 1, 6,
          OC_ERROR_INVALID_VALUE),
     DIAG("inline quote in unquoted", "k = a\"b\n", OC_SYNTAX_ERROR, 1, 6,
@@ -91,6 +109,8 @@ static const diag_case diag_cases[] = {
     DIAG("partial bom is not skipped", "\xEF\xBBk=1\n", OC_SYNTAX_ERROR, 1, 1,
          OC_ERROR_INVALID_KEY),
 };
+
+static const char *accept_escape_input = "k = \"\\\\ \\\" \\n\\r\\t\\x41\"\n";
 
 static void run_diagnostic_table(void)
 {
@@ -224,6 +244,76 @@ static void test_sections_and_global_scope(void)
     const char *header_spacing = "  [s]  \n\tx=1\n";
     parse_ok(header_spacing, strlen(header_spacing), &doc);
     expect_value(doc, "s", "x", "1");
+    openconf_destroy(doc);
+}
+
+static void test_values(void)
+{
+    openconf_document *doc = NULL;
+
+    const char *empty_values = "k =\nq=   \nz=\"\"\n";
+    parse_ok(empty_values, strlen(empty_values), &doc);
+    expect_value(doc, NULL, "k", "");
+    expect_value(doc, NULL, "q", "");
+    expect_value(doc, NULL, "z", "");
+    openconf_destroy(doc);
+
+    const char *trimming = "k = a b  \n  j  =  1  \n";
+    parse_ok(trimming, strlen(trimming), &doc);
+    expect_value(doc, NULL, "k", "a b");
+    expect_value(doc, NULL, "j", "1");
+    openconf_destroy(doc);
+
+    const char *literal_marks = "k = a;b #c\nv=a=b\nq=\"#;\"\n";
+    parse_ok(literal_marks, strlen(literal_marks), &doc);
+    expect_value(doc, NULL, "k", "a;b #c");
+    expect_value(doc, NULL, "v", "a=b");
+    expect_value(doc, NULL, "q", "#;");
+    openconf_destroy(doc);
+
+    const char *trailing_quote_space = "k = \"a\"   \n";
+    parse_ok(trailing_quote_space, strlen(trailing_quote_space), &doc);
+    expect_value(doc, NULL, "k", "a");
+    openconf_destroy(doc);
+
+    const char *escapes = accept_escape_input;
+    parse_ok(escapes, strlen(escapes), &doc);
+    const char *value = NULL;
+    CHECK(openconf_get(doc, NULL, "k", &value) == OC_OK);
+    static const char expected_escapes[] = { '\\', ' ',  '"',  ' ',
+                                             '\n', '\r', '\t', 'A' };
+    if (value != NULL) {
+        CHECK(strlen(value) == sizeof(expected_escapes));
+        CHECK(memcmp(value, expected_escapes, sizeof(expected_escapes)) == 0);
+    }
+    openconf_destroy(doc);
+
+    const char *high_bytes = "k = \"\xff\x80\"\nj=\xc3\xa9\n";
+    parse_ok(high_bytes, strlen(high_bytes), &doc);
+    CHECK(openconf_get(doc, NULL, "k", &value) == OC_OK);
+    if (value != NULL) {
+        CHECK(strlen(value) == 2);
+        CHECK((unsigned char)value[0] == 0xFF);
+        CHECK((unsigned char)value[1] == 0x80);
+    }
+    CHECK(openconf_get(doc, NULL, "j", &value) == OC_OK);
+    if (value != NULL) {
+        CHECK(strlen(value) == 2);
+        CHECK((unsigned char)value[0] == 0xC3);
+        CHECK((unsigned char)value[1] == 0xA9);
+    }
+    openconf_destroy(doc);
+
+    const char *hex_escape = "k=\"\\x7e\"\n";
+    parse_ok(hex_escape, strlen(hex_escape), &doc);
+    expect_value(doc, NULL, "k", "~");
+    openconf_destroy(doc);
+
+    const char *case_sensitive = "K=1\nk=2\n";
+    parse_ok(case_sensitive, strlen(case_sensitive), &doc);
+    CHECK(openconf_entry_count(doc) == 2);
+    expect_value(doc, NULL, "K", "1");
+    expect_value(doc, NULL, "k", "2");
     openconf_destroy(doc);
 }
 
@@ -361,6 +451,7 @@ int main(void)
     test_empty_and_comments();
     test_bom_crlf_and_final_line();
     test_sections_and_global_scope();
+    test_values();
     test_long_values_and_keys();
     test_foreach_and_lookup_lifetime();
     test_status_strings();
