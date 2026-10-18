@@ -65,6 +65,20 @@ static void set_resource_error(openconf_error *error, const char *message)
     set_error(error, 0, 0, OC_ERROR_NONE, message);
 }
 
+static void set_invalid_byte_error(openconf_error *error, size_t line,
+                                   size_t column, unsigned char byte)
+{
+    if (error == NULL) {
+        return;
+    }
+    memset(error, 0, sizeof(*error));
+    error->line = line;
+    error->column = column;
+    error->code = OC_ERROR_INVALID_BYTE;
+    snprintf(error->message, sizeof(error->message), "invalid byte 0x%02X",
+             (unsigned int)byte);
+}
+
 static int is_whitespace(char byte)
 {
     return byte == ' ' || byte == '\t';
@@ -89,6 +103,35 @@ static int hex_value(unsigned char byte)
         return (int)(byte - 'A') + 10;
     }
     return -1;
+}
+
+/*
+ * Validates one line before it is parsed. The content is [line_start,
+ * line_end). line_end is either the end of input or the byte that ends the
+ * line (LF, or CR). A CR must be followed by LF to be a valid line ending.
+ */
+static openconf_status validate_line(const char *data, size_t size,
+                                     size_t line_start, size_t line_end,
+                                     size_t line_number, openconf_error *error)
+{
+    for (size_t offset = line_start; offset < line_end; offset++) {
+        unsigned char byte = (unsigned char)data[offset];
+
+        if (byte == 0x00u || byte == 0x7Fu || (byte < 0x20u && byte != '\t')) {
+            set_invalid_byte_error(error, line_number, offset - line_start + 1u,
+                                   byte);
+            return OC_SYNTAX_ERROR;
+        }
+    }
+
+    if (line_end < size && data[line_end] == '\r' &&
+        (line_end + 1u >= size || data[line_end + 1u] != '\n')) {
+        set_error(error, line_number, line_end - line_start + 1u,
+                  OC_ERROR_LINE_ENDING, "bare carriage return");
+        return OC_SYNTAX_ERROR;
+    }
+
+    return OC_OK;
 }
 
 static openconf_status build_lookup_key(const char *section, size_t section_len,
@@ -631,6 +674,13 @@ openconf_status openconf_parse(const char *data, size_t size,
         while (line_end < size && data[line_end] != '\n' &&
                data[line_end] != '\r') {
             line_end++;
+        }
+
+        status = validate_line(data, size, line_start, line_end, line_number,
+                               out_error);
+        if (status != OC_OK) {
+            openconf_destroy(document);
+            return status;
         }
 
         size_t next = line_end;
