@@ -437,11 +437,21 @@ static openconf_status parse_entry(oc_parser *parser, size_t line_start,
             set_resource_error(error, "internal index error");
             return OC_OUT_OF_MEMORY;
         }
+
+        size_t index = (size_t)entry_index;
+        if (parser->duplicate_policy == OPENCONF_DUPLICATES_ERROR) {
+            free_lookup_key(lookup, lookup_allocated);
+            OC_FREE(value);
+            set_error(error, line_number, key_column, OC_ERROR_DUPLICATE_KEY,
+                      "duplicate key");
+            return OC_DUPLICATE_KEY;
+        }
+
+        OC_FREE(document->entries[index].value);
+        document->entries[index].value = value;
+        document->entries[index].line = line_number;
         free_lookup_key(lookup, lookup_allocated);
-        OC_FREE(value);
-        set_error(error, line_number, key_column, OC_ERROR_DUPLICATE_KEY,
-                  "duplicate key");
-        return OC_DUPLICATE_KEY;
+        return OC_OK;
     }
 
     if (lookup_status != HM_NOT_FOUND) {
@@ -627,8 +637,15 @@ openconf_status openconf_parse(const char *data, size_t size,
         *out_document = NULL;
     }
 
-    (void)options;
     openconf_duplicate_policy policy = OPENCONF_DUPLICATES_ERROR;
+    if (options != NULL) {
+        policy = options->duplicate_policy;
+        if (policy != OPENCONF_DUPLICATES_ERROR &&
+            policy != OPENCONF_DUPLICATES_LAST_WINS) {
+            set_error(out_error, 0, 0, OC_ERROR_NONE, "invalid argument");
+            return OC_INVALID_ARGUMENT;
+        }
+    }
     if (data == NULL && size != 0) {
         set_error(out_error, 0, 0, OC_ERROR_NONE, "invalid argument");
         return OC_INVALID_ARGUMENT;
