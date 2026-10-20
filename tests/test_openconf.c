@@ -46,8 +46,13 @@ typedef struct {
 static volatile int invalid_enum_value;
 
 static const diag_case diag_cases[] = {
+    /*
+     * Lines are validated in order (see docs/DESIGN.md), so a line 1 grammar
+     * error is reported before an invalid byte that appears later in the input.
+     */
     DIAG("line 1 grammar before later nul", "k v\nx = \0\n", OC_SYNTAX_ERROR, 1,
          3, OC_ERROR_MISSING_EQUALS),
+    /* Invalid bytes are reported at the byte itself. */
     DIAG("nul in value", "k = v\0\n", OC_SYNTAX_ERROR, 1, 6,
          OC_ERROR_INVALID_BYTE),
     DIAG("nul at start of line 2", "a=1\n\0", OC_SYNTAX_ERROR, 2, 1,
@@ -65,6 +70,8 @@ static const diag_case diag_cases[] = {
     DIAG("bare cr on line 2", "a=1\nb\rc=2\n", OC_SYNTAX_ERROR, 2, 2,
          OC_ERROR_LINE_ENDING),
     DIAG("cr cr lf", "a=1\r\r\n", OC_SYNTAX_ERROR, 1, 4, OC_ERROR_LINE_ENDING),
+
+    /* Section headers. */
     DIAG("empty section", "[]\n", OC_SYNTAX_ERROR, 1, 2, OC_ERROR_SECTION_NAME),
     DIAG("unterminated section", "[a\n", OC_SYNTAX_ERROR, 1, 3,
          OC_ERROR_SECTION_NAME),
@@ -77,6 +84,8 @@ static const diag_case diag_cases[] = {
          OC_ERROR_SECTION_NAME),
     DIAG("trailing text after section", "[a]x\n", OC_SYNTAX_ERROR, 1, 4,
          OC_ERROR_SECTION_NAME),
+
+    /* Keys and the equals sign. */
     DIAG("key starts with equals", "=x\n", OC_SYNTAX_ERROR, 1, 1,
          OC_ERROR_INVALID_KEY),
     DIAG("bang in key", "ke!y=1\n", OC_SYNTAX_ERROR, 1, 3,
@@ -93,6 +102,8 @@ static const diag_case diag_cases[] = {
          OC_ERROR_MISSING_EQUALS),
     DIAG("key then letter", "k a=1\n", OC_SYNTAX_ERROR, 1, 3,
          OC_ERROR_MISSING_EQUALS),
+
+    /* Unquoted and quoted values. */
     DIAG("text after closing quote", "k = \"abc\" x\n", OC_SYNTAX_ERROR, 1, 11,
          OC_ERROR_INVALID_VALUE),
     DIAG("unterminated quote", "k = \"abc\n", OC_SYNTAX_ERROR, 1, 5,
@@ -115,12 +126,16 @@ static const diag_case diag_cases[] = {
          OC_ERROR_INVALID_VALUE),
     DIAG("inline quote in unquoted", "k = a\"b\n", OC_SYNTAX_ERROR, 1, 6,
          OC_ERROR_INVALID_VALUE),
+
+    /* Duplicate keys under the default policy. */
     DIAG("duplicate in global", "k=1\nk=2\n", OC_DUPLICATE_KEY, 2, 1,
          OC_ERROR_DUPLICATE_KEY),
     DIAG("duplicate after merged section", "[s]\nk=1\n[s]\nk=2\n",
          OC_DUPLICATE_KEY, 4, 1, OC_ERROR_DUPLICATE_KEY),
     DIAG("duplicate indented", "  k=1\n  k=2\n", OC_DUPLICATE_KEY, 2, 3,
          OC_ERROR_DUPLICATE_KEY),
+
+    /* Line endings and byte order mark. */
     DIAG("missing equals after crlf", "a=1\r\nkey\r\n", OC_SYNTAX_ERROR, 2, 4,
          OC_ERROR_MISSING_EQUALS),
     DIAG("control after bom", "\xEF\xBB\xBF\x01", OC_SYNTAX_ERROR, 1, 1,
@@ -373,6 +388,37 @@ static void test_long_values_and_keys(void)
     free(text);
 }
 
+static void test_duplicate_policies(void)
+{
+    openconf_document *doc = NULL;
+    const char *dup = "a=1\nb=5\na=2\na=3\n";
+    openconf_error err;
+
+    openconf_status status = openconf_parse(dup, strlen(dup), NULL, &doc, &err);
+    CHECK(status == OC_DUPLICATE_KEY);
+    CHECK(doc == NULL);
+    CHECK(err.line == 3 && err.column == 1);
+    CHECK(err.code == OC_ERROR_DUPLICATE_KEY);
+
+    openconf_options options;
+    options.duplicate_policy = OPENCONF_DUPLICATES_LAST_WINS;
+    status = openconf_parse(dup, strlen(dup), &options, &doc, &err);
+    CHECK(status == OC_OK);
+    CHECK(doc != NULL);
+    CHECK(openconf_entry_count(doc) == 2);
+    expect_value(doc, NULL, "a", "3");
+    expect_value(doc, NULL, "b", "5");
+    openconf_destroy(doc);
+    doc = NULL;
+
+    const char *across = "[a]\nk=1\n[b]\nk=2\n[a]\nk=3\n";
+    options.duplicate_policy = OPENCONF_DUPLICATES_ERROR;
+    status = openconf_parse(across, strlen(across), &options, &doc, &err);
+    CHECK(status == OC_DUPLICATE_KEY);
+    CHECK(err.line == 6 && err.column == 1);
+    CHECK(doc == NULL);
+}
+
 static void visit_count(const char *section, const char *key, const char *value,
                         void *context)
 {
@@ -429,6 +475,55 @@ static void test_foreach_and_lookup_lifetime(void)
     openconf_destroy(doc);
 }
 
+static void test_public_argument_handling(void)
+{
+    openconf_document *doc = NULL;
+    openconf_error err;
+    char sentinel_data = 'a';
+
+    CHECK(openconf_parse(NULL, 0, NULL, &doc, &err) == OC_OK);
+    CHECK(doc != NULL);
+    CHECK(openconf_entry_count(doc) == 0);
+    openconf_destroy(doc);
+    doc = NULL;
+
+    CHECK(openconf_parse(NULL, 5, NULL, &doc, &err) == OC_INVALID_ARGUMENT);
+    CHECK(doc == NULL);
+
+    openconf_options bad_options;
+    bad_options.duplicate_policy =
+        (openconf_duplicate_policy)invalid_enum_value;
+    CHECK(openconf_parse(&sentinel_data, 1, &bad_options, &doc, &err) ==
+          OC_INVALID_ARGUMENT);
+    CHECK(doc == NULL);
+
+    /* out_document may be NULL to validate without keeping the document. */
+    CHECK(openconf_parse("a=1\n", 4, NULL, NULL, NULL) == OC_OK);
+    CHECK(openconf_parse("a=1\na=2\n", 8, NULL, NULL, &err) ==
+          OC_DUPLICATE_KEY);
+    CHECK(err.line == 2 && err.column == 1);
+    CHECK(err.code == OC_ERROR_DUPLICATE_KEY);
+
+    /* A failed parse overwrites an earlier document pointer with NULL. */
+    doc = (openconf_document *)&sentinel_data;
+    CHECK(openconf_parse("=", 1, NULL, &doc, &err) == OC_SYNTAX_ERROR);
+    CHECK(doc == NULL);
+
+    parse_ok("k=1\n", 4, &doc);
+    const char *value = (const char *)&sentinel_data;
+    CHECK(openconf_get(NULL, NULL, "k", &value) == OC_INVALID_ARGUMENT);
+    CHECK(openconf_get(doc, NULL, NULL, &value) == OC_INVALID_ARGUMENT);
+    CHECK(openconf_get(doc, NULL, "k", NULL) == OC_INVALID_ARGUMENT);
+    CHECK(openconf_get(doc, NULL, "", &value) == OC_INVALID_ARGUMENT);
+    CHECK(openconf_get(doc, "", "k", &value) == OC_INVALID_ARGUMENT);
+    CHECK(value == (const char *)&sentinel_data);
+    CHECK(openconf_foreach(NULL, visit_count, NULL) == OC_INVALID_ARGUMENT);
+    CHECK(openconf_foreach(doc, NULL, NULL) == OC_INVALID_ARGUMENT);
+    CHECK(openconf_entry_count(NULL) == 0);
+    openconf_destroy(NULL);
+    openconf_destroy(doc);
+}
+
 static void test_status_strings(void)
 {
     CHECK(strcmp(openconf_status_string(OC_OK), "ok") == 0);
@@ -472,7 +567,9 @@ int main(void)
     test_sections_and_global_scope();
     test_values();
     test_long_values_and_keys();
+    test_duplicate_policies();
     test_foreach_and_lookup_lifetime();
+    test_public_argument_handling();
     test_status_strings();
     test_success_clears_error();
 
