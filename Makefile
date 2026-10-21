@@ -31,7 +31,7 @@ TARGET = openconf-check
 LIB_TARGET = libopenconf.a
 LIB_OBJS = openconf.o
 LIB_LINK = $(LIB_TARGET) $(OPENHASH_OBJ)
-TEST_TARGETS = test_openconf
+TEST_TARGETS = test_openconf test_openconf_model
 STRESS_TARGET = test_openconf_stress
 BENCH_TARGET = bench_openconf
 FUZZ_TARGET = fuzz_openconf
@@ -65,8 +65,14 @@ test_openconf: tests/test_openconf.c openconf.h $(LIB_TARGET) $(OPENHASH_OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. \
 		tests/test_openconf.c $(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
 
+test_openconf_model: tests/test_openconf_model.c openconf.h $(LIB_TARGET) \
+	$(OPENHASH_OBJ)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. \
+		tests/test_openconf_model.c $(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
+
 test: $(TEST_TARGETS)
 	./test_openconf
+	./test_openconf_model
 
 clean:
 	rm -f $(TARGET) $(LIB_TARGET) $(LIB_OBJS) $(OPENHASH_OBJ) $(TEST_TARGETS) \
