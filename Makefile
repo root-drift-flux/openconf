@@ -48,7 +48,7 @@ FUZZ_CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -g -O1 \
 FUZZ_TIME ?= 10
 FUZZ_BUILD_CORPUS ?= .fuzz-corpus
 
-all: $(LIB_TARGET)
+all: $(LIB_TARGET) $(TARGET)
 
 $(LIB_TARGET): $(LIB_OBJS)
 	$(AR) rcs $@ $^
@@ -60,6 +60,12 @@ $(OPENHASH_OBJ): $(OPENHASH_SRC) $(OPENHASH_DIR)/hashmap.h \
 	$(OPENHASH_DIR)/hashmap_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) $(OPENHASH_CFLAGS) -c -o $@ \
 		$(OPENHASH_SRC)
+
+$(TARGET): cli/openconf_check.c cli/openconf_cli.c cli/openconf_cli.h \
+	src/platform.h src/platform_posix.c $(LIB_TARGET) $(OPENHASH_OBJ)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Icli -Isrc \
+		cli/openconf_check.c cli/openconf_cli.c src/platform_posix.c \
+		$(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
 
 test_openconf: tests/test_openconf.c openconf.h $(LIB_TARGET) $(OPENHASH_OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. \

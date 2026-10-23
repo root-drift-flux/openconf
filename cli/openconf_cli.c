@@ -1,0 +1,175 @@
+#include <string.h>
+
+#include "openconf_cli.h"
+
+#include "openconf.h"
+
+static const char cli_usage_text[] =
+    "Usage: openconf-check [--allow-duplicates] FILE [FILE...]\n"
+    "\n"
+    "Strictly parse and validate INI configuration files.\n"
+    "Use - for standard input; it may appear at most once.\n"
+    "\n"
+    "Options:\n"
+    "  --allow-duplicates  later duplicate keys replace earlier values\n"
+    "  --help              print this help and exit\n"
+    "  --version           print version information and exit\n";
+
+void openconf_cli_print_usage(FILE *stream)
+{
+    if (stream != NULL) {
+        fputs(cli_usage_text, stream);
+    }
+}
+
+static void cli_usage_error(const openconf_cli_io *io, const char *message)
+{
+    if (io->err != NULL) {
+        fprintf(io->err, "openconf-check: %s\n", message);
+        fputs(cli_usage_text, io->err);
+    }
+}
+
+int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io)
+{
+    if (io == NULL) {
+        return 2;
+    }
+    if (argc < 0 || argv == NULL) {
+        cli_usage_error(io, "invalid argument list");
+        return 2;
+    }
+
+    int help_requested = 0;
+    int version_requested = 0;
+    int allow_duplicates = 0;
+    int stdin_count = 0;
+    int file_count = 0;
+    const char *error_message = NULL;
+
+    for (int i = 1; i < argc; i++) {
+        const char *argument = argv[i];
+        if (strcmp(argument, "--help") == 0) {
+            help_requested = 1;
+        } else if (strcmp(argument, "--version") == 0) {
+            version_requested = 1;
+        } else if (strcmp(argument, "--allow-duplicates") == 0) {
+            allow_duplicates = 1;
+        } else if (argument[0] == '-' && argument[1] != '\0') {
+            error_message = "unknown option";
+            break;
+        } else {
+            if (argument[0] == '-' && argument[1] == '\0') {
+                stdin_count++;
+            }
+            file_count++;
+        }
+    }
+
+    if (error_message != NULL) {
+        cli_usage_error(io, error_message);
+        return 2;
+    }
+    if (help_requested) {
+        openconf_cli_print_usage(io->out);
+        return 0;
+    }
+    if (version_requested) {
+        if (io->out != NULL) {
+            fprintf(io->out, "openconf 1.0.0\n");
+        }
+        return 0;
+    }
+    if (stdin_count > 1) {
+        cli_usage_error(io, "standard input may appear at most once");
+        return 2;
+    }
+    if (file_count == 0) {
+        cli_usage_error(io, "no input files");
+        return 2;
+    }
+
+    openconf_options options;
+    options.duplicate_policy = allow_duplicates ? OPENCONF_DUPLICATES_LAST_WINS
+                                                : OPENCONF_DUPLICATES_ERROR;
+
+    int exit_status = 0;
+    char read_error[160];
+    unsigned char *data = NULL;
+    size_t size = 0;
+
+    for (int i = 1; i < argc; i++) {
+        const char *argument = argv[i];
+        if (strcmp(argument, "--help") == 0 ||
+            strcmp(argument, "--version") == 0 ||
+            strcmp(argument, "--allow-duplicates") == 0) {
+            continue;
+        }
+        if (argument[0] == '-' && argument[1] != '\0') {
+            continue;
+        }
+
+        const char *display_name = argument;
+        openconf_platform_status read_status;
+
+        if (argument[0] == '-' && argument[1] == '\0') {
+            display_name = "<stdin>";
+            read_status = io->read_stdin(io->context, &data, &size, read_error,
+                                         sizeof(read_error));
+        } else {
+            read_status = io->read_file(io->context, argument, &data, &size,
+                                        read_error, sizeof(read_error));
+        }
+
+        if (read_status != OPENCONF_PLATFORM_OK) {
+            if (io->err != NULL) {
+                fprintf(io->err, "%s: error: %s\n", display_name,
+                        read_error[0] != '\0' ? read_error : "read error");
+            }
+            if (exit_status < 2) {
+                exit_status = 2;
+            }
+            continue;
+        }
+
+        openconf_document *document = NULL;
+        openconf_error parse_error;
+        memset(&parse_error, 0, sizeof(parse_error));
+        openconf_status parse_status = openconf_parse(
+            (const char *)data, size, &options, &document, &parse_error);
+
+        if (parse_status == OC_OK) {
+            openconf_destroy(document);
+        } else if (parse_status == OC_SYNTAX_ERROR ||
+                   parse_status == OC_DUPLICATE_KEY) {
+            if (io->err != NULL) {
+                fprintf(io->err, "%s:%zu:%zu: error: %s\n", display_name,
+                        parse_error.line, parse_error.column,
+                        parse_error.message);
+            }
+            if (exit_status < 1) {
+                exit_status = 1;
+            }
+        } else {
+            const char *message;
+            if (parse_status == OC_OUT_OF_MEMORY &&
+                parse_error.message[0] != '\0') {
+                message = parse_error.message;
+            } else {
+                message = openconf_status_string(parse_status);
+            }
+            if (io->err != NULL) {
+                fprintf(io->err, "%s: error: %s\n", display_name, message);
+            }
+            if (exit_status < 2) {
+                exit_status = 2;
+            }
+        }
+
+        io->free_buffer(io->context, data);
+        data = NULL;
+        size = 0;
+    }
+
+    return exit_status;
+}
