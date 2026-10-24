@@ -1,0 +1,384 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "openconf_cli.h"
+
+/*
+ * CLI tests drive openconf_cli_main through in-memory input providers, so no
+ * real input files are read. Standard output and standard error are captured
+ * in two scratch files inside the directory passed on the command line
+ * (default: the current directory). The files are removed after each run.
+ */
+
+static int failures;
+
+#define CHECK(condition)                                               \
+    do {                                                               \
+        if (!(condition)) {                                            \
+            fprintf(stderr, "check failed: %s at %s:%d\n", #condition, \
+                    __FILE__, __LINE__);                               \
+            failures++;                                                \
+        }                                                              \
+    } while (0)
+
+typedef struct {
+    const char *name;
+    const char *data;
+    size_t size;
+} fake_file;
+
+typedef struct {
+    const fake_file *files;
+    size_t file_count;
+    int stdin_fails;
+    const char *stdin_data;
+    size_t stdin_size;
+    size_t buffers_freed;
+} fake_fs;
+
+#define FILE_ENTRY(name, literal) { name, literal, sizeof(literal) - 1u }
+
+static unsigned char *copy_bytes(const char *data, size_t size)
+{
+    unsigned char *copy = malloc(size + 1u);
+    if (copy == NULL) {
+        abort();
+    }
+    if (size > 0) {
+        memcpy(copy, data, size);
+    }
+    return copy;
+}
+
+static void set_message(char *error, size_t error_size, const char *text)
+{
+    if (error != NULL && error_size > 0) {
+        snprintf(error, error_size, "%s", text);
+    }
+}
+
+static openconf_platform_status fake_read_file(void *context, const char *path,
+                                               unsigned char **out_data,
+                                               size_t *out_size, char *error,
+                                               size_t error_size)
+{
+    fake_fs *fs = context;
+    for (size_t i = 0; i < fs->file_count; i++) {
+        if (strcmp(fs->files[i].name, path) == 0) {
+            *out_data = copy_bytes(fs->files[i].data, fs->files[i].size);
+            *out_size = fs->files[i].size;
+            return OPENCONF_PLATFORM_OK;
+        }
+    }
+    set_message(error, error_size, "no such file");
+    return OPENCONF_PLATFORM_IO_ERROR;
+}
+
+static openconf_platform_status fake_read_stdin(void *context,
+                                                unsigned char **out_data,
+                                                size_t *out_size, char *error,
+                                                size_t error_size)
+{
+    fake_fs *fs = context;
+    if (fs->stdin_fails) {
+        set_message(error, error_size, "stdin unavailable");
+        return OPENCONF_PLATFORM_IO_ERROR;
+    }
+    *out_data = copy_bytes(fs->stdin_data, fs->stdin_size);
+    *out_size = fs->stdin_size;
+    return OPENCONF_PLATFORM_OK;
+}
+
+static void fake_free_buffer(void *context, void *buffer)
+{
+    fake_fs *fs = context;
+    fs->buffers_freed++;
+    free(buffer);
+}
+
+static int starts_with(const char *text, const char *prefix)
+{
+    return strncmp(text, prefix, strlen(prefix)) == 0;
+}
+
+static FILE *open_scratch(const char *dir, const char *name, const char *mode)
+{
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    return fopen(path, mode);
+}
+
+static void remove_scratch(const char *dir, const char *name)
+{
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    remove(path);
+}
+
+/*
+ * Copies everything written to a scratch stream into buffer. The buffer is
+ * always terminated, even when the stream cannot be read back.
+ */
+static void read_scratch(FILE *stream, char *buffer, size_t size)
+{
+    size_t length = 0;
+    buffer[0] = '\0';
+    if (stream == NULL || fflush(stream) != 0 ||
+        fseek(stream, 0L, SEEK_SET) != 0) {
+        CHECK(0);
+        return;
+    }
+    length = fread(buffer, 1u, size - 1u, stream);
+    CHECK(!ferror(stream));
+    buffer[length] = '\0';
+}
+
+/* Runs the CLI and captures its streams. Returns the exit status. */
+static int run_cli(fake_fs *fs, const char *dir, int argc, char **argv,
+                   char *out, size_t out_size, char *err, size_t err_size)
+{
+    FILE *out_stream = open_scratch(dir, "openconf_cli_out.tmp", "w+b");
+    FILE *err_stream = open_scratch(dir, "openconf_cli_err.tmp", "w+b");
+    CHECK(out_stream != NULL);
+    CHECK(err_stream != NULL);
+
+    openconf_cli_io io;
+    io.context = fs;
+    io.read_file = fake_read_file;
+    io.read_stdin = fake_read_stdin;
+    io.free_buffer = fake_free_buffer;
+    io.out = out_stream;
+    io.err = err_stream;
+
+    int status = -1;
+    if (out_stream != NULL && err_stream != NULL) {
+        status = openconf_cli_main(argc, argv, &io);
+    }
+
+    read_scratch(out_stream, out, out_size);
+    read_scratch(err_stream, err, err_size);
+    if (out_stream != NULL) {
+        fclose(out_stream);
+    }
+    if (err_stream != NULL) {
+        fclose(err_stream);
+    }
+    remove_scratch(dir, "openconf_cli_out.tmp");
+    remove_scratch(dir, "openconf_cli_err.tmp");
+    return status;
+}
+
+static const fake_file files[] = {
+    FILE_ENTRY("good.ini", "[s]\nk = \"v\"\n"),
+    FILE_ENTRY("good2.ini", "a=1\nb=2\n"),
+    FILE_ENTRY("bad_key.ini", "=x\n"),
+    FILE_ENTRY("bad_section.ini", "[]\n"),
+    FILE_ENTRY("missing_equals.ini", "a=1\nkey\n"),
+    FILE_ENTRY("control.ini", "a=\x01\n"),
+    FILE_ENTRY("dup.ini", "k=1\nk=2\n"),
+    FILE_ENTRY("empty.ini", ""),
+};
+
+static void test_argument_errors(const char *dir)
+{
+    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    char out[1024];
+    char err[1024];
+
+    char *no_args[] = { "openconf-check", NULL };
+    int status =
+        run_cli(&fs, dir, 1, no_args, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(starts_with(err, "openconf-check: no input files\n"));
+    CHECK(out[0] == '\0');
+
+    char *unknown[] = { "openconf-check", "--bogus", "good.ini", NULL };
+    status = run_cli(&fs, dir, 3, unknown, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(starts_with(err, "openconf-check: unknown option\n"));
+
+    char *two_stdin[] = { "openconf-check", "-", "-", NULL };
+    status =
+        run_cli(&fs, dir, 3, two_stdin, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(strstr(err, "standard input may appear at most once") != NULL);
+}
+
+static void test_help_and_version(const char *dir)
+{
+    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    char out[2048];
+    char err[1024];
+
+    char *version[] = { "openconf-check", "--version", NULL };
+    int status =
+        run_cli(&fs, dir, 2, version, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 0);
+    CHECK(strcmp(out, "openconf 1.0.0\n") == 0);
+    CHECK(err[0] == '\0');
+
+    char *help[] = { "openconf-check", "--help", NULL };
+    status = run_cli(&fs, dir, 2, help, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 0);
+    CHECK(starts_with(out, "Usage: openconf-check [--allow-duplicates] "
+                           "FILE [FILE...]\n"));
+    CHECK(err[0] == '\0');
+
+    /* Help and version are handled before any input is read. */
+    char *help_with_missing[] = { "openconf-check", "missing.ini", "--help",
+                                  NULL };
+    status = run_cli(&fs, dir, 3, help_with_missing, out, sizeof(out), err,
+                     sizeof(err));
+    CHECK(status == 0);
+    CHECK(err[0] == '\0');
+}
+
+static void test_files_and_exit_codes(const char *dir)
+{
+    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    char out[1024];
+    char err[1024];
+
+    char *valid[] = { "openconf-check", "good.ini", "good2.ini", NULL };
+    int status =
+        run_cli(&fs, dir, 3, valid, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 0);
+    CHECK(out[0] == '\0' && err[0] == '\0');
+    CHECK(fs.buffers_freed == 2);
+
+    char *missing_equals[] = { "openconf-check", "missing_equals.ini", NULL };
+    status = run_cli(&fs, dir, 2, missing_equals, out, sizeof(out), err,
+                     sizeof(err));
+    CHECK(status == 1);
+    CHECK(strcmp(err, "missing_equals.ini:2:4: error: missing '='\n") == 0);
+    CHECK(out[0] == '\0');
+
+    /* Continue after an error and report in argument order. */
+    char *mixed[] = { "openconf-check",  "bad_key.ini", "good.ini",
+                      "bad_section.ini", "good2.ini",   NULL };
+    status = run_cli(&fs, dir, 5, mixed, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 1);
+    CHECK(strcmp(err, "bad_key.ini:1:1: error: invalid key\n"
+                      "bad_section.ini:1:2: error: empty section name\n") == 0);
+
+    char *control[] = { "openconf-check", "control.ini", NULL };
+    status = run_cli(&fs, dir, 2, control, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 1);
+    CHECK(strcmp(err, "control.ini:1:3: error: invalid byte 0x01\n") == 0);
+
+    char *empty[] = { "openconf-check", "empty.ini", NULL };
+    status = run_cli(&fs, dir, 2, empty, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 0);
+    CHECK(err[0] == '\0');
+}
+
+static void test_missing_file_and_io_precedence(const char *dir)
+{
+    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    char out[1024];
+    char err[1024];
+
+    char *missing[] = { "openconf-check", "missing.ini", NULL };
+    int status =
+        run_cli(&fs, dir, 2, missing, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(strcmp(err, "missing.ini: error: no such file\n") == 0);
+
+    /* I/O errors take precedence over parse errors in the exit status. */
+    char *io_and_parse[] = { "openconf-check", "missing_equals.ini",
+                             "missing.ini", "good.ini", NULL };
+    status =
+        run_cli(&fs, dir, 4, io_and_parse, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(strcmp(err, "missing_equals.ini:2:4: error: missing '='\n"
+                      "missing.ini: error: no such file\n") == 0);
+}
+
+static void test_stdin(const char *dir)
+{
+    fake_fs fs = {
+        files, sizeof(files) / sizeof(files[0]), 0, "k = v\n", 6, 0
+    };
+    char out[1024];
+    char err[1024];
+
+    char *stdin_valid[] = { "openconf-check", "-", NULL };
+    int status =
+        run_cli(&fs, dir, 2, stdin_valid, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 0);
+    CHECK(err[0] == '\0');
+
+    fs.stdin_data = "k v\n";
+    fs.stdin_size = 4;
+    status =
+        run_cli(&fs, dir, 2, stdin_valid, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 1);
+    CHECK(strcmp(err, "<stdin>:1:3: error: missing '='\n") == 0);
+
+    fs.stdin_fails = 1;
+    status =
+        run_cli(&fs, dir, 2, stdin_valid, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(strcmp(err, "<stdin>: error: stdin unavailable\n") == 0);
+    fs.stdin_fails = 0;
+
+    char *mixed_stdin[] = { "openconf-check", "good.ini", "-", "dup.ini",
+                            NULL };
+    fs.stdin_data = "x=1\n";
+    fs.stdin_size = 4;
+    status =
+        run_cli(&fs, dir, 4, mixed_stdin, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 1);
+    CHECK(strcmp(err, "dup.ini:2:1: error: duplicate key\n") == 0);
+}
+
+static void test_allow_duplicates(const char *dir)
+{
+    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    char out[1024];
+    char err[1024];
+
+    char *dup_default[] = { "openconf-check", "dup.ini", NULL };
+    int status =
+        run_cli(&fs, dir, 2, dup_default, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 1);
+    CHECK(strcmp(err, "dup.ini:2:1: error: duplicate key\n") == 0);
+
+    char *dup_allowed[] = { "openconf-check", "--allow-duplicates", "dup.ini",
+                            NULL };
+    status =
+        run_cli(&fs, dir, 3, dup_allowed, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 0);
+    CHECK(err[0] == '\0');
+}
+
+int main(int argc, char **argv)
+{
+    const char *dir = ".";
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [scratch-dir]\n", argv[0]);
+        return 1;
+    }
+    if (argc == 2) {
+        dir = argv[1];
+    }
+
+    test_argument_errors(dir);
+    test_help_and_version(dir);
+    test_files_and_exit_codes(dir);
+    test_missing_file_and_io_precedence(dir);
+    test_stdin(dir);
+    test_allow_duplicates(dir);
+
+    if (failures != 0) {
+        fprintf(stderr, "%d check(s) failed\n", failures);
+        return 1;
+    }
+    puts("all CLI tests passed");
+    return 0;
+}
