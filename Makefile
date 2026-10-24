@@ -31,7 +31,7 @@ TARGET = openconf-check
 LIB_TARGET = libopenconf.a
 LIB_OBJS = openconf.o
 LIB_LINK = $(LIB_TARGET) $(OPENHASH_OBJ)
-TEST_TARGETS = test_openconf test_openconf_model test_openconf_cli
+TEST_TARGETS = test_openconf test_openconf_model test_openconf_cli test_openconf_alloc
 STRESS_TARGET = test_openconf_stress
 BENCH_TARGET = bench_openconf
 FUZZ_TARGET = fuzz_openconf
@@ -76,6 +76,15 @@ test_openconf_model: tests/test_openconf_model.c openconf.h $(LIB_TARGET) \
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. \
 		tests/test_openconf_model.c $(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
 
+# Compiles the core and the pinned openhash source with test hooks enabled.
+# These hooks are private to this target and never reach the public header.
+test_openconf_alloc: tests/test_openconf_alloc.c openconf.c \
+	openconf_internal.h openconf.h $(OPENHASH_SRC)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -DOPENCONF_TESTING \
+		-DOPENHASH_TESTING -I. $(OPENHASH_CFLAGS) \
+		tests/test_openconf_alloc.c openconf.c $(OPENHASH_SRC) \
+		$(LDFLAGS) $(LDLIBS) -o $@
+
 test_openconf_cli: tests/test_openconf_cli.c cli/openconf_cli.c \
 	cli/openconf_cli.h src/platform.h $(LIB_TARGET) $(OPENHASH_OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Icli -Isrc \
@@ -85,6 +94,7 @@ test_openconf_cli: tests/test_openconf_cli.c cli/openconf_cli.c \
 test: $(TEST_TARGETS)
 	./test_openconf
 	./test_openconf_model
+	./test_openconf_alloc
 	./test_openconf_cli .
 
 clean:
