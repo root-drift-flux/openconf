@@ -5,7 +5,7 @@
 #include <string.h>
 
 #include "hashmap.h"
-#include "openconf.h"
+#include "openconf_internal.h"
 
 #if CHAR_BIT != 8
 #error "openconf requires 8-bit bytes"
@@ -19,7 +19,58 @@
 #define OC_LOOKUP_STACK_SIZE 256u
 #define OC_INITIAL_ENTRY_CAPACITY 8u
 
+#ifdef OPENCONF_TESTING
+static int oc_test_failure_armed;
+static size_t oc_test_successes_left;
+static int oc_test_limit_armed;
+static size_t oc_test_entry_limit;
+
+void openconf_test_fail_allocation_after(size_t successful_allocations)
+{
+    oc_test_failure_armed = 1;
+    oc_test_successes_left = successful_allocations;
+}
+
+void openconf_test_allow_all_allocations(void)
+{
+    oc_test_failure_armed = 0;
+    oc_test_successes_left = 0;
+}
+
+void openconf_test_set_max_entries(size_t max_entries)
+{
+    oc_test_limit_armed = 1;
+    oc_test_entry_limit = max_entries;
+}
+
+void openconf_test_reset_max_entries(void)
+{
+    oc_test_limit_armed = 0;
+    oc_test_entry_limit = 0;
+}
+
+static int oc_test_should_fail(void)
+{
+    if (!oc_test_failure_armed) {
+        return 0;
+    }
+    if (oc_test_successes_left == 0) {
+        oc_test_failure_armed = 0;
+        return 1;
+    }
+    oc_test_successes_left--;
+    return 0;
+}
+
+static void *oc_test_malloc(size_t size)
+{
+    return oc_test_should_fail() ? NULL : malloc(size);
+}
+
+#define OC_MALLOC(size) oc_test_malloc(size)
+#else
 #define OC_MALLOC(size) malloc(size)
+#endif
 
 #define OC_FREE(ptr) free(ptr)
 
@@ -44,6 +95,16 @@ typedef struct {
     openconf_duplicate_policy duplicate_policy;
     openconf_error *error;
 } oc_parser;
+
+static size_t oc_entry_limit(void)
+{
+#ifdef OPENCONF_TESTING
+    if (oc_test_limit_armed) {
+        return oc_test_entry_limit;
+    }
+#endif
+    return (size_t)INT_MAX;
+}
 
 static void set_error(openconf_error *error, size_t line, size_t column,
                       openconf_error_code code, const char *message)
@@ -458,6 +519,13 @@ static openconf_status parse_entry(oc_parser *parser, size_t line_start,
         free_lookup_key(lookup, lookup_allocated);
         OC_FREE(value);
         set_resource_error(error, "out of memory");
+        return OC_OUT_OF_MEMORY;
+    }
+
+    if (document->count >= oc_entry_limit()) {
+        free_lookup_key(lookup, lookup_allocated);
+        OC_FREE(value);
+        set_resource_error(error, "entry count limit exceeded");
         return OC_OUT_OF_MEMORY;
     }
 

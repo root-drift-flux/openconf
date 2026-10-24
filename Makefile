@@ -53,7 +53,7 @@ all: $(LIB_TARGET) $(TARGET)
 $(LIB_TARGET): $(LIB_OBJS)
 	$(AR) rcs $@ $^
 
-openconf.o: openconf.c openconf.h
+openconf.o: openconf.c openconf.h openconf_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) $(OPENHASH_CFLAGS) -c -o $@ $<
 
 $(OPENHASH_OBJ): $(OPENHASH_SRC) $(OPENHASH_DIR)/hashmap.h \
