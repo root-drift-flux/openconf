@@ -111,6 +111,12 @@ test: $(TEST_TARGETS)
 stress: $(STRESS_TARGET)
 	./$(STRESS_TARGET) $(STRESS_ARGS)
 
+fuzz: $(FUZZ_TARGET)
+	rm -rf $(FUZZ_BUILD_CORPUS)
+	mkdir -p $(FUZZ_BUILD_CORPUS)
+	cp -R fuzz/corpus/. $(FUZZ_BUILD_CORPUS)/
+	./$(FUZZ_TARGET) $(FUZZ_BUILD_CORPUS) -max_total_time=$(FUZZ_TIME)
+
 clean:
 	rm -f $(TARGET) $(LIB_TARGET) $(LIB_OBJS) $(OPENHASH_OBJ) $(TEST_TARGETS) \
 		$(STRESS_TARGET) $(BENCH_TARGET) $(FUZZ_TARGET) \
