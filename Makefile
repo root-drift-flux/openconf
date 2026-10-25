@@ -91,11 +91,19 @@ test_openconf_cli: tests/test_openconf_cli.c cli/openconf_cli.c \
 		tests/test_openconf_cli.c cli/openconf_cli.c \
 		$(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
 
+$(STRESS_TARGET): tests/stress_openconf.c openconf.h $(LIB_TARGET) \
+	$(OPENHASH_OBJ)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. \
+		tests/stress_openconf.c $(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
+
 test: $(TEST_TARGETS)
 	./test_openconf
 	./test_openconf_model
 	./test_openconf_alloc
 	./test_openconf_cli .
+
+stress: $(STRESS_TARGET)
+	./$(STRESS_TARGET) $(STRESS_ARGS)
 
 clean:
 	rm -f $(TARGET) $(LIB_TARGET) $(LIB_OBJS) $(OPENHASH_OBJ) $(TEST_TARGETS) \
