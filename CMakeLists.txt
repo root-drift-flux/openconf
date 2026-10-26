@@ -1,0 +1,239 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(openconf VERSION 1.0.0 LANGUAGES C)
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+include(FetchContent)
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(OPENCONF_BUILD_TESTS_DEFAULT ON)
+else()
+    set(OPENCONF_BUILD_TESTS_DEFAULT OFF)
+endif()
+
+option(OPENCONF_BUILD_TESTS "Build the openconf unit, model, and CLI tests" ${OPENCONF_BUILD_TESTS_DEFAULT})
+option(OPENCONF_BUILD_STRESS "Build the large generated-document stress test" OFF)
+option(OPENCONF_BUILD_BENCHMARKS "Build the benchmark runner" OFF)
+option(OPENCONF_BUILD_FUZZER "Build the libFuzzer harness (requires Clang)" OFF)
+option(OPENCONF_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(OPENCONF_FETCH_OPENHASH "Fetch openhash v1.0.0 when no installed openhash 1.0 package is found" ON)
+
+set(OPENCONF_OPENHASH_GIT_URL "https://github.com/root-drift-flux/openhash.git")
+set(OPENCONF_OPENHASH_GIT_TAG "v1.0.0")
+
+# Source tree of openhash, needed only by the allocation-failure test and the
+# fuzzer, which compile openhash source with test hooks or sanitizers. Left
+# empty, it is populated automatically from the pinned tag or from
+# FETCHCONTENT_SOURCE_DIR_* overrides.
+set(OPENCONF_OPENHASH_SOURCE_DIR "" CACHE PATH "openhash source tree for test and fuzzer builds")
+
+function(openconf_enable_warnings target)
+    if(MSVC)
+        # The portable C library functions used by the adapters (fopen,
+        # strerror) produce MSVC C4996 "secure CRT" warnings. Those are
+        # suppressed only here, so /WX still rejects every other warning.
+        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(${target} PRIVATE /W4)
+        if(OPENCONF_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE /WX)
+        endif()
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+        if(OPENCONF_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE -Werror)
+        endif()
+    endif()
+endfunction()
+
+# Dependency on the openhash v1.0.0 package. An installed package is preferred.
+find_package(openhash 1.0 CONFIG QUIET)
+
+if(NOT openhash_FOUND)
+    if(NOT OPENCONF_FETCH_OPENHASH)
+        message(FATAL_ERROR "openhash 1.0 was not found. Install it, set CMAKE_PREFIX_PATH, or enable OPENCONF_FETCH_OPENHASH.")
+    endif()
+    # Options of the fetched project are set as normal variables so that the
+    # cache of the consuming build is not changed.
+    set(OPENHASH_BUILD_TESTS OFF)
+    set(OPENHASH_BUILD_STRESS OFF)
+    set(OPENHASH_BUILD_BENCHMARKS OFF)
+    set(OPENHASH_BUILD_FUZZER OFF)
+    set(OPENHASH_WARNINGS_AS_ERRORS OFF)
+    FetchContent_Declare(openhash
+        GIT_REPOSITORY ${OPENCONF_OPENHASH_GIT_URL}
+        GIT_TAG ${OPENCONF_OPENHASH_GIT_TAG}
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(openhash)
+    set(OPENCONF_OPENHASH_FETCHED ON)
+endif()
+
+if(NOT TARGET openhash::openhash)
+    message(FATAL_ERROR "openhash::openhash target is unavailable")
+endif()
+
+if((OPENCONF_BUILD_TESTS OR OPENCONF_BUILD_FUZZER) AND OPENCONF_OPENHASH_SOURCE_DIR STREQUAL "")
+    if(DEFINED openhash_SOURCE_DIR)
+        set(OPENCONF_OPENHASH_SOURCE_DIR "${openhash_SOURCE_DIR}")
+    else()
+        FetchContent_Declare(openhash_source
+            GIT_REPOSITORY ${OPENCONF_OPENHASH_GIT_URL}
+            GIT_TAG ${OPENCONF_OPENHASH_GIT_TAG}
+            GIT_SHALLOW TRUE
+        )
+        FetchContent_Populate(openhash_source)
+        set(OPENCONF_OPENHASH_SOURCE_DIR "${openhash_source_SOURCE_DIR}")
+    endif()
+endif()
+
+add_library(openconf STATIC openconf.c)
+add_library(openconf::openconf ALIAS openconf)
+target_compile_features(openconf PUBLIC c_std_11)
+target_include_directories(openconf
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(openconf PRIVATE openhash::openhash)
+set_target_properties(openconf PROPERTIES
+    PUBLIC_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/openconf.h"
+)
+openconf_enable_warnings(openconf)
+
+if(WIN32)
+    set(OPENCONF_PLATFORM_SOURCE src/platform_win32.c)
+else()
+    set(OPENCONF_PLATFORM_SOURCE src/platform_posix.c)
+endif()
+
+add_executable(openconf-check
+    cli/openconf_check.c
+    cli/openconf_cli.c
+    ${OPENCONF_PLATFORM_SOURCE}
+)
+target_compile_features(openconf-check PRIVATE c_std_11)
+target_include_directories(openconf-check PRIVATE cli src)
+target_link_libraries(openconf-check PRIVATE openconf::openconf)
+openconf_enable_warnings(openconf-check)
+
+if(OPENCONF_BUILD_TESTS)
+    enable_testing()
+
+    add_executable(test_openconf tests/test_openconf.c)
+    target_compile_features(test_openconf PRIVATE c_std_11)
+    target_link_libraries(test_openconf PRIVATE openconf::openconf)
+    openconf_enable_warnings(test_openconf)
+    add_test(NAME openconf_unit COMMAND test_openconf)
+
+    add_executable(test_openconf_model tests/test_openconf_model.c)
+    target_compile_features(test_openconf_model PRIVATE c_std_11)
+    target_link_libraries(test_openconf_model PRIVATE openconf::openconf)
+    openconf_enable_warnings(test_openconf_model)
+    add_test(NAME openconf_model COMMAND test_openconf_model)
+
+    if(OPENCONF_OPENHASH_SOURCE_DIR STREQUAL "")
+        message(FATAL_ERROR "openhash source is required for the allocation test")
+    endif()
+    # The allocation test compiles the core and the openhash source directly so
+    # that the test-only hooks are available. The hooks are not installed.
+    add_executable(test_openconf_alloc
+        tests/test_openconf_alloc.c
+        openconf.c
+        ${OPENCONF_OPENHASH_SOURCE_DIR}/hashmap.c
+    )
+    target_compile_features(test_openconf_alloc PRIVATE c_std_11)
+    target_compile_definitions(test_openconf_alloc PRIVATE OPENCONF_TESTING OPENHASH_TESTING)
+    target_include_directories(test_openconf_alloc PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${OPENCONF_OPENHASH_SOURCE_DIR}
+    )
+    openconf_enable_warnings(test_openconf_alloc)
+    add_test(NAME openconf_alloc COMMAND test_openconf_alloc)
+
+    add_executable(test_openconf_cli tests/test_openconf_cli.c cli/openconf_cli.c)
+    target_compile_features(test_openconf_cli PRIVATE c_std_11)
+    target_include_directories(test_openconf_cli PRIVATE cli src)
+    target_link_libraries(test_openconf_cli PRIVATE openconf::openconf)
+    openconf_enable_warnings(test_openconf_cli)
+    add_test(NAME openconf_cli COMMAND test_openconf_cli ${CMAKE_CURRENT_BINARY_DIR})
+endif()
+
+if(OPENCONF_BUILD_STRESS)
+    add_executable(test_openconf_stress tests/stress_openconf.c)
+    target_compile_features(test_openconf_stress PRIVATE c_std_11)
+    target_link_libraries(test_openconf_stress PRIVATE openconf::openconf)
+    openconf_enable_warnings(test_openconf_stress)
+    if(OPENCONF_BUILD_TESTS)
+        add_test(NAME openconf_stress COMMAND test_openconf_stress)
+    endif()
+endif()
+
+if(OPENCONF_BUILD_BENCHMARKS)
+    add_executable(bench_openconf bench/bench_openconf.c)
+    target_compile_features(bench_openconf PRIVATE c_std_11)
+    target_link_libraries(bench_openconf PRIVATE openconf::openconf)
+    openconf_enable_warnings(bench_openconf)
+    if(OPENCONF_BUILD_TESTS)
+        add_test(NAME openconf_bench_smoke COMMAND bench_openconf 1)
+    endif()
+endif()
+
+if(OPENCONF_BUILD_FUZZER)
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "OPENCONF_BUILD_FUZZER requires Clang")
+    endif()
+    add_executable(fuzz_openconf
+        fuzz/fuzz_openconf.c
+        openconf.c
+        ${OPENCONF_OPENHASH_SOURCE_DIR}/hashmap.c
+    )
+    target_compile_features(fuzz_openconf PRIVATE c_std_11)
+    target_include_directories(fuzz_openconf PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${OPENCONF_OPENHASH_SOURCE_DIR}
+    )
+    target_compile_options(fuzz_openconf PRIVATE
+        -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
+    )
+    target_link_options(fuzz_openconf PRIVATE
+        -fsanitize=fuzzer,address,undefined
+    )
+    openconf_enable_warnings(fuzz_openconf)
+endif()
+
+install(TARGETS openconf
+    EXPORT openconfTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+install(TARGETS openconf-check
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+set(OPENCONF_CMAKE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/openconf")
+
+install(EXPORT openconfTargets
+    FILE openconfTargets.cmake
+    NAMESPACE openconf::
+    DESTINATION ${OPENCONF_CMAKE_INSTALL_DIR}
+)
+
+configure_package_config_file(
+    cmake/openconfConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/openconfConfig.cmake"
+    INSTALL_DESTINATION ${OPENCONF_CMAKE_INSTALL_DIR}
+)
+
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/openconfConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/openconfConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/openconfConfigVersion.cmake"
+    DESTINATION ${OPENCONF_CMAKE_INSTALL_DIR}
+)
