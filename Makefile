@@ -96,6 +96,11 @@ $(STRESS_TARGET): tests/stress_openconf.c openconf.h $(LIB_TARGET) \
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. \
 		tests/stress_openconf.c $(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
 
+$(BENCH_TARGET): bench/bench_openconf.c openconf.h $(LIB_TARGET) \
+	$(OPENHASH_OBJ)
+	$(CC) $(CPPFLAGS) $(BENCH_CFLAGS) $(WERROR_FLAGS) -I. \
+		bench/bench_openconf.c $(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
+
 $(FUZZ_TARGET): fuzz/fuzz_openconf.c openconf.c openconf.h \
 	openconf_internal.h $(OPENHASH_SRC)
 	$(FUZZ_CC) $(CPPFLAGS) $(FUZZ_CFLAGS) $(WERROR_FLAGS) -I. \
@@ -110,6 +115,9 @@ test: $(TEST_TARGETS)
 
 stress: $(STRESS_TARGET)
 	./$(STRESS_TARGET) $(STRESS_ARGS)
+
+bench: $(BENCH_TARGET)
+	./$(BENCH_TARGET) $(BENCH_RUNS)
 
 fuzz: $(FUZZ_TARGET)
 	rm -rf $(FUZZ_BUILD_CORPUS)
