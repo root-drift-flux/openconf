@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            compiler: gcc
+            configure_args: -DCMAKE_C_COMPILER=gcc
+          - os: ubuntu-latest
+            compiler: clang
+            configure_args: -DCMAKE_C_COMPILER=clang
+          # Use the Intel runner pool to avoid arm64 capacity queues.
+          - os: macos-15-intel
+            compiler: clang
+            configure_args: -DCMAKE_C_COMPILER=clang
+          - os: windows-latest
+            compiler: msvc
+            configure_args: ""
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} (${{ matrix.compiler }})
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.configure_args }} -DCMAKE_BUILD_TYPE=Release -DOPENCONF_BUILD_TESTS=ON -DOPENCONF_BUILD_STRESS=ON -DOPENCONF_BUILD_BENCHMARKS=ON -DOPENCONF_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Debug -DOPENCONF_BUILD_TESTS=ON -DOPENCONF_BUILD_STRESS=ON -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build --config Debug
+      - name: Test
+        run: ctest --test-dir build -C Debug --output-on-failure
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug -DOPENCONF_BUILD_TESTS=ON -DCMAKE_C_FLAGS="--coverage -O0" -DCMAKE_EXE_LINKER_FLAGS="--coverage"
+      - name: Build and test
+        run: |
+          cmake --build build --config Debug
+          ctest --test-dir build -C Debug --output-on-failure
+      - name: Generate coverage reports
+        run: |
+          mkdir -p coverage/library coverage/alloc
+          mapfile -t library_notes < <(find build/CMakeFiles/openconf.dir -type f -name 'openconf.c.gcno')
+          mapfile -t alloc_notes < <(find build/CMakeFiles/test_openconf_alloc.dir -type f -name 'openconf.c.gcno')
+          if [ "${#library_notes[@]}" -ne 1 ] || [ "${#alloc_notes[@]}" -ne 1 ]; then
+            echo "expected exactly one library and one alloc-test openconf.c.gcno" >&2
+            exit 1
+          fi
+          (cd coverage/library && gcov -b -c "$GITHUB_WORKSPACE/${library_notes[0]}")
+          (cd coverage/alloc && gcov -b -c "$GITHUB_WORKSPACE/${alloc_notes[0]}")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage/
