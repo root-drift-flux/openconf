@@ -31,7 +31,8 @@ TARGET = openconf-check
 LIB_TARGET = libopenconf.a
 LIB_OBJS = openconf.o
 LIB_LINK = $(LIB_TARGET) $(OPENHASH_OBJ)
-TEST_TARGETS = test_openconf test_openconf_model test_openconf_cli test_openconf_alloc
+TEST_TARGETS = test_openconf test_openconf_model test_openconf_alloc \
+	test_openconf_cli
 STRESS_TARGET = test_openconf_stress
 BENCH_TARGET = bench_openconf
 FUZZ_TARGET = fuzz_openconf
@@ -124,6 +125,54 @@ fuzz: $(FUZZ_TARGET)
 	mkdir -p $(FUZZ_BUILD_CORPUS)
 	cp -R fuzz/corpus/. $(FUZZ_BUILD_CORPUS)/
 	./$(FUZZ_TARGET) $(FUZZ_BUILD_CORPUS) -max_total_time=$(FUZZ_TIME)
+
+memcheck: $(TEST_TARGETS)
+	valgrind --leak-check=full --error-exitcode=1 ./test_openconf
+	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_model
+	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_alloc
+	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_cli .
+
+sanitize:
+	$(MAKE) clean
+	$(MAKE) CFLAGS="$(SAN_CFLAGS)" LDFLAGS="$(SAN_LDFLAGS)" test
+	$(MAKE) CFLAGS="$(SAN_CFLAGS)" LDFLAGS="$(SAN_LDFLAGS)" $(STRESS_TARGET)
+	./$(STRESS_TARGET) $(SANITIZE_STRESS_ARGS)
+	$(MAKE) clean
+
+format:
+	$(CLANG_FORMAT) -i $(FORMAT_SOURCES)
+
+format-check:
+	$(CLANG_FORMAT) --dry-run --Werror $(FORMAT_SOURCES)
+
+tidy:
+	$(CLANG_TIDY) -quiet openconf.c -- $(CPPFLAGS) $(CFLAGS) \
+		$(OPENHASH_CFLAGS) -I.
+	$(CLANG_TIDY) -quiet cli/openconf_cli.c -- $(CPPFLAGS) $(CFLAGS) \
+		-I. -Icli -Isrc
+	$(CLANG_TIDY) -quiet cli/openconf_check.c -- $(CPPFLAGS) $(CFLAGS) \
+		-I. -Icli -Isrc
+	$(CLANG_TIDY) -quiet src/platform_posix.c -- $(CPPFLAGS) $(CFLAGS) \
+		-I. -Isrc
+	$(CLANG_TIDY) -quiet tests/test_openconf.c -- $(CPPFLAGS) $(CFLAGS) -I.
+	$(CLANG_TIDY) -quiet tests/test_openconf_model.c -- $(CPPFLAGS) \
+		$(CFLAGS) -I.
+	$(CLANG_TIDY) -quiet tests/test_openconf_alloc.c -- $(CPPFLAGS) \
+		$(CFLAGS) -DOPENCONF_TESTING -DOPENHASH_TESTING -I. \
+		$(OPENHASH_CFLAGS)
+	$(CLANG_TIDY) -quiet tests/test_openconf_cli.c -- $(CPPFLAGS) \
+		$(CFLAGS) -I. -Icli -Isrc
+	$(CLANG_TIDY) -quiet tests/stress_openconf.c -- $(CPPFLAGS) $(CFLAGS) -I.
+	$(CLANG_TIDY) -quiet fuzz/fuzz_openconf.c -- $(CPPFLAGS) $(CFLAGS) \
+		$(OPENHASH_CFLAGS) -I.
+	$(CLANG_TIDY) -quiet bench/bench_openconf.c -- $(CPPFLAGS) $(CFLAGS) -I.
+	$(CLANG_TIDY) -quiet tests/package/main.c -- $(CPPFLAGS) $(CFLAGS) -I.
+	$(CLANG_TIDY) -quiet tests/package/main.cpp -- -std=c++17 -I.
+
+werror:
+	$(MAKE) clean
+	$(MAKE) WERROR=1 test
+	$(MAKE) WERROR=1 all $(STRESS_TARGET) $(BENCH_TARGET)
 
 clean:
 	rm -f $(TARGET) $(LIB_TARGET) $(LIB_OBJS) $(OPENHASH_OBJ) $(TEST_TARGETS) \
