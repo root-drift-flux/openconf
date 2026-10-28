@@ -73,3 +73,89 @@ jobs:
         with:
           name: coverage
           path: coverage/
+
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: root-drift-flux/openhash
+          ref: v1.0.0
+          path: openhash
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format clang-tidy
+      - name: Check formatting
+        run: make format-check OPENHASH_DIR=openhash
+      - name: Run static analysis
+        run: make tidy OPENHASH_DIR=openhash
+      - name: Build and test with warnings as errors
+        run: make werror OPENHASH_DIR=openhash
+
+  fuzzing:
+    runs-on: ubuntu-latest
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: root-drift-flux/openhash
+          ref: v1.0.0
+          path: openhash
+      - name: Run bounded fuzzing on a copy of the committed corpus
+        run: make fuzz OPENHASH_DIR=openhash FUZZ_CC=clang FUZZ_TIME=5
+
+  package-consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: root-drift-flux/openhash
+          ref: v1.0.0
+          path: openhash
+      - name: Install openhash
+        run: |
+          cmake -S openhash -B openhash-build -DCMAKE_BUILD_TYPE=Release -DOPENHASH_BUILD_TESTS=OFF
+          cmake --build openhash-build --config Release
+          cmake --install openhash-build --prefix "$PWD/prefix"
+      - name: Build and install openconf
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOPENCONF_BUILD_TESTS=OFF -DOPENCONF_WARNINGS_AS_ERRORS=ON -DCMAKE_PREFIX_PATH="$PWD/prefix"
+          cmake --build build --config Release
+          cmake --install build --config Release --prefix "$PWD/prefix"
+      - name: Build and run C and C++ consumers
+        run: |
+          cmake -S tests/package -B consumer-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/prefix"
+          cmake --build consumer-build --config Release
+          ./consumer-build/openconf_c_consumer
+          ./consumer-build/openconf_cpp_consumer
+      - name: Run installed CLI smoke test
+        run: |
+          "$PWD/prefix/bin/openconf-check" --version
+          "$PWD/prefix/bin/openconf-check" tests/fixtures/valid.ini
+          set +e
+          "$PWD/prefix/bin/openconf-check" tests/fixtures/invalid.ini
+          status=$?
+          set -e
+          if [ "$status" -ne 1 ]; then
+            echo "expected exit 1 for invalid fixture, got $status" >&2
+            exit 1
+          fi
+
+  linux-32-bit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install 32-bit toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOPENCONF_BUILD_TESTS=ON -DCMAKE_C_FLAGS=-m32 -DCMAKE_EXE_LINKER_FLAGS=-m32
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
