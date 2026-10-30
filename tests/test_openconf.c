@@ -118,6 +118,11 @@ static const diag_case diag_cases[] = {
          OC_ERROR_INVALID_ESCAPE),
     DIAG("short hex escape", "k = \"\\x4\"\n", OC_SYNTAX_ERROR, 1, 6,
          OC_ERROR_INVALID_ESCAPE),
+    /* The input ends inside the escape, so nothing may be read past it. */
+    DIAG("hex escape cut after x", "k = \"\\x", OC_SYNTAX_ERROR, 1, 6,
+         OC_ERROR_INVALID_ESCAPE),
+    DIAG("hex escape cut after one digit", "k = \"\\x4", OC_SYNTAX_ERROR, 1, 6,
+         OC_ERROR_INVALID_ESCAPE),
     DIAG("escape at end of line", "k = \"ab\\\n", OC_SYNTAX_ERROR, 1, 8,
          OC_ERROR_INVALID_ESCAPE),
     DIAG("raw tab in quotes", "k = \"a\tb\"\n", OC_SYNTAX_ERROR, 1, 7,
@@ -156,8 +161,22 @@ static void run_diagnostic_table(void)
         openconf_error err;
         memset(&err, 0xAA, sizeof(err));
 
+        /*
+         * The input is copied into a heap block of exactly its length, with no
+         * terminator. Any read past the end of the input is then reported by
+         * AddressSanitizer rather than going unnoticed.
+         */
+        unsigned char *exact = malloc(c->size > 0u ? c->size : 1u);
+        CHECK(exact != NULL);
+        if (exact == NULL) {
+            failures++;
+            continue;
+        }
+        if (c->size > 0u) {
+            memcpy(exact, c->input, c->size);
+        }
         openconf_status status =
-            openconf_parse(c->input, c->size, NULL, &doc, &err);
+            openconf_parse((const char *)exact, c->size, NULL, &doc, &err);
         if (status != c->status || doc != NULL || err.line != c->line ||
             err.column != c->column || err.code != c->code) {
             fprintf(stderr,
@@ -170,6 +189,7 @@ static void run_diagnostic_table(void)
             failures++;
         }
         CHECK(err.message[0] != '\0');
+        free(exact);
     }
 }
 
