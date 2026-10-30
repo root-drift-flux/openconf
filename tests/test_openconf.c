@@ -558,6 +558,35 @@ static void test_success_clears_error(void)
     openconf_destroy(doc);
 }
 
+/*
+ * The lookup index joins section and key with a separator byte that no name
+ * can contain. These two entries have the same text when joined with '.', so a
+ * separator that could appear in names would merge them.
+ */
+static void test_dotted_names_stay_distinct(void)
+{
+    const char *text = "[a]\nb.c = 1\n[a.b]\nc = 2\n";
+    for (int policy = 0; policy < 2; policy++) {
+        openconf_options options;
+        options.duplicate_policy = policy == 0 ? OPENCONF_DUPLICATES_ERROR
+                                               : OPENCONF_DUPLICATES_LAST_WINS;
+        openconf_document *doc = NULL;
+        openconf_error err;
+        openconf_status status =
+            openconf_parse(text, strlen(text), &options, &doc, &err);
+        CHECK(status == OC_OK);
+        if (status != OC_OK) {
+            continue;
+        }
+        CHECK(openconf_entry_count(doc) == 2);
+        expect_value(doc, "a", "b.c", "1");
+        expect_value(doc, "a.b", "c", "2");
+        expect_absent(doc, "a.b", "b.c");
+        expect_absent(doc, "a", "c");
+        openconf_destroy(doc);
+    }
+}
+
 int main(void)
 {
     invalid_enum_value = 99;
@@ -572,6 +601,7 @@ int main(void)
     test_public_argument_handling();
     test_status_strings();
     test_success_clears_error();
+    test_dotted_names_stay_distinct();
 
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);
