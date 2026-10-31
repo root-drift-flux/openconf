@@ -382,6 +382,67 @@ static void test_write_failures_exit_2(const char *dir)
     remove_scratch(dir, "openconf_cli_err.tmp");
 }
 
+/*
+ * Fails for "bad.ini" with a message and for every other path with no message
+ * at all. A reader that sets nothing must not inherit the previous message.
+ */
+static openconf_platform_status
+fake_read_bad_or_silent(void *context, const char *path,
+                        unsigned char **out_data, size_t *out_size, char *error,
+                        size_t error_size)
+{
+    (void)context;
+    (void)out_data;
+    (void)out_size;
+    if (strcmp(path, "bad.ini") == 0) {
+        set_message(error, error_size, "bad disk");
+    }
+    return OPENCONF_PLATFORM_INVALID_ARGUMENT;
+}
+
+/* Each failed input reports its own message, or "read error" when it has none.
+ */
+static void test_read_error_is_per_input(const char *dir)
+{
+    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    FILE *out_stream = open_scratch(dir, "openconf_cli_out.tmp", "w+b");
+    FILE *err_stream = open_scratch(dir, "openconf_cli_err.tmp", "w+b");
+    CHECK(out_stream != NULL);
+    CHECK(err_stream != NULL);
+    if (out_stream == NULL || err_stream == NULL) {
+        if (out_stream != NULL) {
+            fclose(out_stream);
+        }
+        if (err_stream != NULL) {
+            fclose(err_stream);
+        }
+        return;
+    }
+
+    openconf_cli_io io;
+    io.context = &fs;
+    io.read_file = fake_read_bad_or_silent;
+    io.read_stdin = fake_read_stdin;
+    io.free_buffer = fake_free_buffer;
+    io.out = out_stream;
+    io.err = err_stream;
+
+    char *argv_list[] = { "openconf-check", "silent.ini", "bad.ini",
+                          "silent2.ini", NULL };
+    int status = openconf_cli_main(4, argv_list, &io);
+    char err[512];
+    read_scratch(err_stream, err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(strcmp(err, "silent.ini: error: read error\n"
+                      "bad.ini: error: bad disk\n"
+                      "silent2.ini: error: read error\n") == 0);
+
+    fclose(out_stream);
+    fclose(err_stream);
+    remove_scratch(dir, "openconf_cli_out.tmp");
+    remove_scratch(dir, "openconf_cli_err.tmp");
+}
+
 static void test_stdin(const char *dir)
 {
     fake_fs fs = {
@@ -457,6 +518,7 @@ int main(int argc, char **argv)
     test_missing_file_and_io_precedence(dir);
     test_error_order_both_ways(dir);
     test_write_failures_exit_2(dir);
+    test_read_error_is_per_input(dir);
     test_stdin(dir);
     test_allow_duplicates(dir);
 

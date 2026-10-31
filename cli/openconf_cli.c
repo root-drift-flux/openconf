@@ -131,6 +131,8 @@ int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io)
 
         const char *display_name = argument;
         openconf_platform_status read_status;
+        /* A reader may fail without setting a message; clear the last one. */
+        read_error[0] = '\0';
 
         if (argument[0] == '-' && argument[1] == '\0') {
             display_name = "<stdin>";
