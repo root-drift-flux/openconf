@@ -15,11 +15,28 @@ static const char cli_usage_text[] =
     "  --help              print this help and exit\n"
     "  --version           print version information and exit\n";
 
-void openconf_cli_print_usage(FILE *stream)
+static int cli_write_text(FILE *stream, const char *text)
 {
-    if (stream != NULL) {
-        fputs(cli_usage_text, stream);
+    if (fputs(text, stream) == EOF || fflush(stream) == EOF) {
+        return -1;
     }
+    return 0;
+}
+
+int openconf_cli_print_usage(FILE *stream)
+{
+    if (stream == NULL) {
+        return 0;
+    }
+    return cli_write_text(stream, cli_usage_text);
+}
+
+static int cli_write_failed(const openconf_cli_io *io)
+{
+    if (io->err != NULL) {
+        fputs("openconf-check: write error\n", io->err);
+    }
+    return 2;
 }
 
 static void cli_usage_error(const openconf_cli_io *io, const char *message)
@@ -71,12 +88,15 @@ int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io)
         return 2;
     }
     if (help_requested) {
-        openconf_cli_print_usage(io->out);
+        if (openconf_cli_print_usage(io->out) != 0) {
+            return cli_write_failed(io);
+        }
         return 0;
     }
     if (version_requested) {
-        if (io->out != NULL) {
-            fprintf(io->out, "openconf 1.0.0\n");
+        if (io->out != NULL &&
+            cli_write_text(io->out, "openconf 1.0.0\n") != 0) {
+            return cli_write_failed(io);
         }
         return 0;
     }

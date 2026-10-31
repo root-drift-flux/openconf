@@ -326,6 +326,62 @@ static void test_error_order_both_ways(const char *dir)
                       "missing.ini: error: no such file\n") == 0);
 }
 
+/*
+ * --help and --version write to standard output. A failed write must be
+ * reported on standard error and must exit 2. The stream is opened read-only
+ * so that every write fails on every platform.
+ */
+static void test_write_failures_exit_2(const char *dir)
+{
+    char path[512];
+    snprintf(path, sizeof(path), "%s/openconf_cli_ro.tmp", dir);
+    FILE *creator = fopen(path, "wb");
+    CHECK(creator != NULL);
+    if (creator != NULL) {
+        fclose(creator);
+    }
+    FILE *read_only = fopen(path, "rb");
+    CHECK(read_only != NULL);
+    FILE *err_stream = open_scratch(dir, "openconf_cli_err.tmp", "w+b");
+    CHECK(err_stream != NULL);
+    if (read_only == NULL || err_stream == NULL) {
+        if (read_only != NULL) {
+            fclose(read_only);
+        }
+        if (err_stream != NULL) {
+            fclose(err_stream);
+        }
+        remove(path);
+        return;
+    }
+
+    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    openconf_cli_io io;
+    io.context = &fs;
+    io.read_file = fake_read_file;
+    io.read_stdin = fake_read_stdin;
+    io.free_buffer = fake_free_buffer;
+    io.out = read_only;
+    io.err = err_stream;
+
+    char *version[] = { "openconf-check", "--version", NULL };
+    CHECK(openconf_cli_main(2, version, &io) == 2);
+    char err[256];
+    read_scratch(err_stream, err, sizeof(err));
+    CHECK(strcmp(err, "openconf-check: write error\n") == 0);
+
+    rewind(err_stream);
+    char *help[] = { "openconf-check", "--help", NULL };
+    CHECK(openconf_cli_main(2, help, &io) == 2);
+    read_scratch(err_stream, err, sizeof(err));
+    CHECK(strcmp(err, "openconf-check: write error\n") == 0);
+
+    fclose(read_only);
+    fclose(err_stream);
+    remove(path);
+    remove_scratch(dir, "openconf_cli_err.tmp");
+}
+
 static void test_stdin(const char *dir)
 {
     fake_fs fs = {
@@ -400,6 +456,7 @@ int main(int argc, char **argv)
     test_files_and_exit_codes(dir);
     test_missing_file_and_io_precedence(dir);
     test_error_order_both_ways(dir);
+    test_write_failures_exit_2(dir);
     test_stdin(dir);
     test_allow_duplicates(dir);
 
