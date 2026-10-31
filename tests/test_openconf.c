@@ -607,6 +607,34 @@ static void test_dotted_names_stay_distinct(void)
     }
 }
 
+/*
+ * Every non-zero byte value is written as \xHH in all four letter-case
+ * combinations of its two digits. The expected byte is the value itself.
+ */
+static void test_hex_escapes_all_values_and_cases(void)
+{
+    static const char digits_lower[] = "0123456789abcdef";
+    static const char digits_upper[] = "0123456789ABCDEF";
+    for (unsigned int v = 1u; v <= 255u; v++) {
+        for (unsigned int mask = 0u; mask < 4u; mask++) {
+            char text[] = "k = \"\\xHH\"\n";
+            text[7] =
+                (mask & 2u) != 0u ? digits_upper[v >> 4] : digits_lower[v >> 4];
+            text[8] = (mask & 1u) != 0u ? digits_upper[v & 15u]
+                                        : digits_lower[v & 15u];
+            openconf_document *doc = NULL;
+            parse_ok(text, strlen(text), &doc);
+            const char *value = NULL;
+            CHECK(openconf_get(doc, NULL, "k", &value) == OC_OK);
+            if (value != NULL) {
+                CHECK((unsigned char)value[0] == (unsigned char)v);
+                CHECK(value[1] == '\0');
+            }
+            openconf_destroy(doc);
+        }
+    }
+}
+
 int main(void)
 {
     invalid_enum_value = 99;
@@ -622,6 +650,7 @@ int main(void)
     test_status_strings();
     test_success_clears_error();
     test_dotted_names_stay_distinct();
+    test_hex_escapes_all_values_and_cases();
 
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);
