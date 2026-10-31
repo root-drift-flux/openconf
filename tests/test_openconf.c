@@ -635,6 +635,59 @@ static void test_hex_escapes_all_values_and_cases(void)
     }
 }
 
+/*
+ * Builds a document with one entry whose section and key have the given
+ * lengths, then looks it up. The lookup form is section + key + 2 bytes, so
+ * the call sites see 256 bytes (stack buffer) or 257 bytes (heap) at the
+ * boundary. A key one byte shorter must not match.
+ */
+static void check_key_length_at(size_t section_len, size_t key_len)
+{
+    size_t text_cap = section_len + key_len + 16u;
+    char *section = malloc(section_len + 1u);
+    char *key = malloc(key_len + 1u);
+    char *text = malloc(text_cap);
+    if (section == NULL || key == NULL || text == NULL) {
+        CHECK(0);
+        free(section);
+        free(key);
+        free(text);
+        return;
+    }
+    memset(section, 's', section_len);
+    section[section_len] = '\0';
+    memset(key, 'k', key_len);
+    key[key_len] = '\0';
+
+    int written = section_len == 0u
+                      ? snprintf(text, text_cap, "%s=v\n", key)
+                      : snprintf(text, text_cap, "[%s]\n%s=v\n", section, key);
+    CHECK(written > 0 && (size_t)written < text_cap);
+    size_t length = written > 0 ? (size_t)written : 0u;
+
+    const char *lookup_section = section_len == 0u ? NULL : section;
+    openconf_document *doc = NULL;
+    parse_ok(text, length, &doc);
+    CHECK(openconf_entry_count(doc) == 1);
+    expect_value(doc, lookup_section, key, "v");
+    if (key_len > 1u) {
+        key[key_len - 1u] = '\0';
+        expect_absent(doc, lookup_section, key);
+    }
+    openconf_destroy(doc);
+    free(section);
+    free(key);
+    free(text);
+}
+
+static void test_lookup_key_stack_boundary(void)
+{
+    check_key_length_at(0u, 254u);   /* lookup form 256 bytes */
+    check_key_length_at(0u, 255u);   /* lookup form 257 bytes */
+    check_key_length_at(100u, 154u); /* lookup form 256 bytes */
+    check_key_length_at(100u, 155u); /* lookup form 257 bytes */
+}
+
 int main(void)
 {
     invalid_enum_value = 99;
@@ -651,6 +704,7 @@ int main(void)
     test_success_clears_error();
     test_dotted_names_stay_distinct();
     test_hex_escapes_all_values_and_cases();
+    test_lookup_key_stack_boundary();
 
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);
