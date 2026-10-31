@@ -157,6 +157,15 @@ if(OPENCONF_BUILD_TESTS)
     target_link_libraries(test_openconf_cli PRIVATE openconf::openconf)
     openconf_enable_warnings(test_openconf_cli)
     add_test(NAME openconf_cli COMMAND test_openconf_cli ${CMAKE_CURRENT_BINARY_DIR})
+
+    # Uses the same platform adapter as the executable, on every operating system.
+    add_executable(test_openconf_platform tests/test_openconf_platform.c
+        ${OPENCONF_PLATFORM_SOURCE}
+    )
+    target_compile_features(test_openconf_platform PRIVATE c_std_11)
+    target_include_directories(test_openconf_platform PRIVATE src)
+    openconf_enable_warnings(test_openconf_platform)
+    add_test(NAME openconf_platform COMMAND test_openconf_platform ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
 if(OPENCONF_BUILD_STRESS)

@@ -24,6 +24,7 @@ FORMAT_SOURCES = openconf.c openconf.h openconf_internal.h \
 	src/platform.h src/platform_posix.c src/platform_win32.c \
 	tests/test_openconf.c tests/test_openconf_model.c \
 	tests/test_openconf_alloc.c tests/test_openconf_cli.c \
+	tests/test_openconf_platform.c \
 	tests/stress_openconf.c fuzz/fuzz_openconf.c bench/bench_openconf.c \
 	tests/package/main.c tests/package/main.cpp
 
@@ -32,7 +33,7 @@ LIB_TARGET = libopenconf.a
 LIB_OBJS = openconf.o
 LIB_LINK = $(LIB_TARGET) $(OPENHASH_OBJ)
 TEST_TARGETS = test_openconf test_openconf_model test_openconf_alloc \
-	test_openconf_cli
+	test_openconf_cli test_openconf_platform
 STRESS_TARGET = test_openconf_stress
 BENCH_TARGET = bench_openconf
 FUZZ_TARGET = fuzz_openconf
@@ -86,6 +87,12 @@ test_openconf_alloc: tests/test_openconf_alloc.c openconf.c \
 		tests/test_openconf_alloc.c openconf.c $(OPENHASH_SRC) \
 		$(LDFLAGS) $(LDLIBS) -o $@
 
+test_openconf_platform: tests/test_openconf_platform.c src/platform.h \
+	src/platform_posix.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Isrc \
+		tests/test_openconf_platform.c src/platform_posix.c \
+		$(LDFLAGS) $(LDLIBS) -o $@
+
 test_openconf_cli: tests/test_openconf_cli.c cli/openconf_cli.c \
 	cli/openconf_cli.h src/platform.h $(LIB_TARGET) $(OPENHASH_OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Icli -Isrc \
@@ -113,6 +120,7 @@ test: $(TEST_TARGETS)
 	./test_openconf_model
 	./test_openconf_alloc
 	./test_openconf_cli .
+	./test_openconf_platform .
 
 stress: $(STRESS_TARGET)
 	./$(STRESS_TARGET) $(STRESS_ARGS)
@@ -131,6 +139,7 @@ memcheck: $(TEST_TARGETS)
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_model
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_alloc
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_cli .
+	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_platform .
 
 sanitize:
 	$(MAKE) clean
@@ -160,6 +169,8 @@ tidy:
 	$(CLANG_TIDY) -quiet tests/test_openconf_alloc.c -- $(CPPFLAGS) \
 		$(CFLAGS) -DOPENCONF_TESTING -DOPENHASH_TESTING -I. \
 		$(OPENHASH_CFLAGS)
+	$(CLANG_TIDY) -quiet tests/test_openconf_platform.c -- $(CPPFLAGS) \
+		$(CFLAGS) -I. -Isrc
 	$(CLANG_TIDY) -quiet tests/test_openconf_cli.c -- $(CPPFLAGS) \
 		$(CFLAGS) -I. -Icli -Isrc
 	$(CLANG_TIDY) -quiet tests/stress_openconf.c -- $(CPPFLAGS) $(CFLAGS) -I.
