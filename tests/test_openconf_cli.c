@@ -299,6 +299,33 @@ static void test_missing_file_and_io_precedence(const char *dir)
                       "missing.ini: error: no such file\n") == 0);
 }
 
+/*
+ * A syntax error must never lower an I/O error's exit status of 2, whichever
+ * input comes first.
+ */
+static void test_error_order_both_ways(const char *dir)
+{
+    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    char out[1024];
+    char err[1024];
+
+    char *io_then_parse[] = { "openconf-check", "missing.ini",
+                              "missing_equals.ini", NULL };
+    int status =
+        run_cli(&fs, dir, 3, io_then_parse, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(strcmp(err, "missing.ini: error: no such file\n"
+                      "missing_equals.ini:2:4: error: missing '='\n") == 0);
+
+    char *parse_then_io[] = { "openconf-check", "missing_equals.ini",
+                              "missing.ini", NULL };
+    status =
+        run_cli(&fs, dir, 3, parse_then_io, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(strcmp(err, "missing_equals.ini:2:4: error: missing '='\n"
+                      "missing.ini: error: no such file\n") == 0);
+}
+
 static void test_stdin(const char *dir)
 {
     fake_fs fs = {
@@ -372,6 +399,7 @@ int main(int argc, char **argv)
     test_help_and_version(dir);
     test_files_and_exit_codes(dir);
     test_missing_file_and_io_precedence(dir);
+    test_error_order_both_ways(dir);
     test_stdin(dir);
     test_allow_duplicates(dir);
 
