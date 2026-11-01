@@ -75,6 +75,9 @@ Usage: openconf-check [--allow-duplicates] FILE [FILE...]
 ```
 
 - `-` reads standard input. It may appear at most once.
+- A file whose name starts with `-` must be passed as `./-name`. The `--`
+  end-of-options marker is not supported: any argument that starts with `-`,
+  other than a lone `-`, is treated as an option and is a usage error.
 - Files are checked in argument order. Checking continues after a file has
   errors.
 - A valid input prints nothing and exits 0.
@@ -144,11 +147,32 @@ and lint targets. Its targets are listed in [docs/TESTING.md](docs/TESTING.md).
 
 ## Platform support
 
-Verified on this project's development machine: Linux (Gentoo, musl) with GCC
-15.3 and Clang 22.1 in Release, with warnings as errors.
+The CI workflow (`.github/workflows/ci.yml`) builds and runs CTest in Release
+with warnings as errors on these systems:
 
-Not verified in this release: MSVC, macOS and the Windows I/O adapter. The CI
-workflow contains jobs for them, but those jobs have not been run.
+| Runner | Compiler |
+| --- | --- |
+| `ubuntu-latest` | GCC and Clang |
+| `macos-15-intel` | Clang |
+| `windows-latest` | MSVC |
+
+A 32-bit Linux job (`-m32`, GCC) and a sanitizer job (Clang, AddressSanitizer
+and UndefinedBehaviorSanitizer) also run CTest. Format, tidy, fuzzing and
+package-consumer jobs are listed in [docs/TESTING.md](docs/TESTING.md).
+
+Platform adapters:
+
+- `src/platform_posix.c` is used on Unix-like systems.
+- `src/platform_win32.c` is used on Windows. It switches standard input to
+  binary mode.
+- `src/platform_stdio.c` is shared by both and reads files in binary mode.
+
+CMake selects the adapter by platform. The Makefile builds the POSIX adapter
+only.
+
+On Windows, file names are passed to the C library unchanged and are
+interpreted in the active code page. A name that cannot be represented in the
+active code page cannot be given on the command line.
 
 ## Documentation
 
