@@ -101,10 +101,12 @@ set_target_properties(openconf PROPERTIES
 )
 openconf_enable_warnings(openconf)
 
+# Shared stdio code plus the adapter for standard input on this system.
+set(OPENCONF_PLATFORM_SOURCE src/platform_stdio.c)
 if(WIN32)
-    set(OPENCONF_PLATFORM_SOURCE src/platform_win32.c)
+    list(APPEND OPENCONF_PLATFORM_SOURCE src/platform_win32.c)
 else()
-    set(OPENCONF_PLATFORM_SOURCE src/platform_posix.c)
+    list(APPEND OPENCONF_PLATFORM_SOURCE src/platform_posix.c)
 endif()
 
 add_executable(openconf-check
