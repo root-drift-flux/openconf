@@ -166,6 +166,30 @@ if(OPENCONF_BUILD_TESTS)
     target_include_directories(test_openconf_platform PRIVATE src)
     openconf_enable_warnings(test_openconf_platform)
     add_test(NAME openconf_platform COMMAND test_openconf_platform ${CMAKE_CURRENT_BINARY_DIR})
+
+    # Runs the built executable itself, on every operating system, with the
+    # fixtures. The CRLF input is written here so its bytes are exact.
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/crlf_stdin.ini
+        "[server]\r\nhost = example.test\r\nport = 8080\r\n")
+    set(openconf_check_script ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_exit_check.cmake)
+    add_test(NAME openconf_check_valid_fixture COMMAND ${CMAKE_COMMAND}
+        -DCHECK_BIN=$<TARGET_FILE:openconf-check>
+        -DCHECK_ARG=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/valid.ini
+        -DEXPECT_EXIT=0 -P ${openconf_check_script})
+    add_test(NAME openconf_check_invalid_fixture COMMAND ${CMAKE_COMMAND}
+        -DCHECK_BIN=$<TARGET_FILE:openconf-check>
+        -DCHECK_ARG=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/invalid.ini
+        -DEXPECT_EXIT=1 "-DEXPECT_STDERR=invalid.ini:3:5: error: missing '='"
+        -P ${openconf_check_script})
+    add_test(NAME openconf_check_missing_file COMMAND ${CMAKE_COMMAND}
+        -DCHECK_BIN=$<TARGET_FILE:openconf-check>
+        -DCHECK_ARG=${CMAKE_CURRENT_BINARY_DIR}/does_not_exist.ini
+        -DEXPECT_EXIT=2 -P ${openconf_check_script})
+    add_test(NAME openconf_check_stdin_crlf COMMAND ${CMAKE_COMMAND}
+        -DCHECK_BIN=$<TARGET_FILE:openconf-check>
+        -DCHECK_ARG=-
+        -DINPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/crlf_stdin.ini
+        -DEXPECT_EXIT=0 -P ${openconf_check_script})
 endif()
 
 if(OPENCONF_BUILD_STRESS)
