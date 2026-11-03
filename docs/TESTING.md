@@ -1,27 +1,39 @@
 # Testing
 
 This file lists every check in the project, the command that runs it, and what
-it proves. Expected values come from docs/DESIGN.md, not from the
-current output of the code.
+it proves. Expected values come from docs/DESIGN.md, not from the current
+output of the code.
 
 ## Test suites
 
 | Target (Make) | CTest name | Source | What it covers |
 | --- | --- | --- | --- |
-| `test_openconf` | `openconf_unit` | `tests/test_openconf.c` | Diagnostic table (code, line and column for each error), accepted grammar edge cases, API argument handling, duplicate policies for lookup and iteration, lookup lifetime and ownership. |
+| `test_openconf` | `openconf_unit` | `tests/test_openconf.c` | Diagnostic table (code, line and column for each error), accepted grammar edge cases, API argument handling, duplicate policies for lookup and iteration, lookup lifetime and ownership, hex escapes, and lookup keys at the stack buffer boundary. |
 | `test_openconf_model` | `openconf_model` | `tests/test_openconf_model.c` | Seeded generated valid documents checked against a model. A mutation pass inserts a known fault and checks the reported line and column, which are computed separately from the parser. |
 | `test_openconf_alloc` | `openconf_alloc` | `tests/test_openconf_alloc.c` | Allocation-failure sweep. Each allocation in openconf and in the openhash index is made to fail in turn. The test checks the error status and that nothing leaks. Also covers a long-key lookup and the entry-count limit. |
-| `test_openconf_cli` | `openconf_cli` | `tests/test_openconf_cli.c` | `openconf-check` behavior through an in-memory I/O adapter: file and stdin inputs, duplicates, `--allow-duplicates`, `--help`, `--version`, usage errors, read failures, and exit codes. |
+| `test_openconf_cli` | `openconf_cli` | `tests/test_openconf_cli.c` | `openconf-check` behavior through an in-memory I/O adapter: file and stdin inputs, duplicates, `--allow-duplicates`, `--help`, `--version`, usage errors, write and read failures, error order, and exit codes. |
+| `test_openconf_platform` | `openconf_platform` | `tests/test_openconf_platform.c` | The platform adapter on real files in the scratch directory: empty, 8191, 8192, 8193 and 20000 byte files, CRLF and 0x1A kept exactly, a missing file, a directory, invalid arguments, and 2048 repeated reads to catch leaked streams. |
+| `openconf-check` (built executable) | `openconf_check_valid_fixture`, `openconf_check_invalid_fixture`, `openconf_check_missing_file`, `openconf_check_stdin_crlf` | `tests/cli_exit_check.cmake` | The built executable run through CTest: a valid fixture (exit 0), an invalid fixture (exit 1 and its diagnostic), a missing file (exit 2), and standard input with CRLF bytes (exit 0). CMake only. |
 | `test_openconf_stress` | `openconf_stress` | `tests/stress_openconf.c` | Generated document of 100,000 entries under both policies. Only built with `OPENCONF_BUILD_STRESS` or `make stress`. |
 | `fuzz_openconf` | not in CTest | `fuzz/fuzz_openconf.c` | libFuzzer harness. Checks that visited entries match lookups, that the two duplicate policies agree, and that malformed input leaves no leaks. Uses the corpus in `fuzz/corpus/`. |
-| `bench_openconf` | `openconf_bench_smoke` | `bench/bench_openconf.c` | Benchmark runner. CTest runs it with one repetition to check that it runs. |
+| `bench_openconf` | `openconf_bench_smoke` | `bench/bench_openconf.c` | Benchmark runner. CTest runs it with one repetition to check that it runs. Only built with `OPENCONF_BUILD_BENCHMARKS`. |
 | package consumers | not in CTest | `tests/package/` | C11 and C++11 programs built against the installed package. They check parse, get, entry count, error fields and destroy. |
-| CLI install smoke | not in CTest | `tests/fixtures/` | The installed `openconf-check --version`, a valid fixture (exit 0) and an invalid fixture (exit 1, `invalid.ini:3:5: error: missing '='`). |
+| installed CLI smoke | not in CTest | `tests/fixtures/` | The installed `openconf-check --version`, a valid fixture (exit 0) and an invalid fixture (exit 1). |
 
 The unit test includes a diagnostic table of exact code, line and column
 expectations taken from the column rules in DESIGN.md. The table also contains
 the line-ordering case, where a line 1 grammar error is reported before a NUL
-byte later in the input.
+byte later in the input. Each diagnostic input is copied into a heap block of
+its exact length, so AddressSanitizer reports any read past the end.
+
+## Platform coverage
+
+`test_openconf_platform` and the four `openconf-check` CTest cases build on
+every operating system where CMake runs the test suite. They use only portable
+C and the platform adapter that the executable uses. The directory case expects
+an I/O error on every system: POSIX fails on read, and Win32 fails on open. The
+repeated-read check fails on Windows if a stream is left open, because
+`remove()` then fails.
 
 ## Make targets
 
@@ -31,7 +43,7 @@ unless `OPENHASH_DIR` is set.
 | Target | Purpose |
 | --- | --- |
 | `make all` | Build the library and the CLI. |
-| `make test` | Build and run the four test binaries. |
+| `make test` | Build and run the five test binaries. |
 | `make werror` | Clean build of everything with `-Werror`, then the tests. |
 | `make sanitize` | Tests and a bounded stress run under AddressSanitizer and UndefinedBehaviorSanitizer. |
 | `make memcheck` | Tests under Valgrind memcheck with leak checking. Needs `valgrind`. |
@@ -46,11 +58,15 @@ unless `OPENHASH_DIR` is set.
 Variables: `CC`, `WERROR=1` (adds `-Werror`), `OPENHASH_DIR`, `FUZZ_CC`
 (default `clang`), `FUZZ_TIME`, `BENCH_RUNS`, `STRESS_ARGS`.
 
+The platform test and the CLI tests take a scratch directory as their first
+argument. The Makefile passes `.`, and CTest passes the build directory, so
+scratch files are never written to a system temporary directory.
+
 ## CMake options
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `OPENCONF_BUILD_TESTS` | see `CMakeLists.txt` | Unit, model, allocation and CLI tests. |
+| `OPENCONF_BUILD_TESTS` | see `CMakeLists.txt` | Unit, model, allocation, CLI and platform tests, and the CLI CTest cases. |
 | `OPENCONF_BUILD_STRESS` | OFF | Stress test. |
 | `OPENCONF_BUILD_BENCHMARKS` | OFF | Benchmark runner. |
 | `OPENCONF_BUILD_FUZZER` | OFF | libFuzzer harness. Requires Clang. |
@@ -61,33 +77,37 @@ Variables: `CC`, `WERROR=1` (adds `-Werror`), `OPENHASH_DIR`, `FUZZ_CC`
 The openhash source is needed by the allocation test and the fuzzer. Those
 targets are built only when the source is present.
 
-## Verification steps used for this release
+## Running the checks
 
-The commands below were run on the development machine (Gentoo, GCC 15.3,
-Clang 22.1, CMake 4.3, valgrind, clang-format and clang-tidy 22.1). The
-results are reported in the final summary of this work.
+Configure and run every CMake test:
 
-1. GCC and Clang Release builds through CMake with tests, stress, benchmarks,
-   warnings as errors and (Clang) the fuzzer. Then `ctest`.
-2. Installed openhash into a temporary prefix. Built and installed openconf
-   against it. Built the C and C++ consumers and ran the CLI smoke test.
-3. `make format-check`, `make tidy`, `make werror`, `make sanitize`,
-   `make memcheck`, `make stress`, `make fuzz FUZZ_CC=clang FUZZ_TIME=10`, and
-   `make bench`.
-4. Deliberate breakage. Each new check was made to fail once on purpose, to
-   confirm it catches the defect. Then the source was restored and compared
-   byte-for-byte with a backup. The breakages covered duplicate column, duplicate
-   policy, allocation leak, diagnostic format, CLI exit codes, entry count,
-   invalid-byte column, benchmark input, format, tidy findings, warnings-as-errors,
-   the line-ordering rule, and the installed CMake package config.
+```sh
+cmake -S . -B build -DOPENCONF_BUILD_TESTS=ON -DOPENCONF_WARNINGS_AS_ERRORS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Run the Make checks with openhash at `../openhash`:
+
+```sh
+make werror OPENHASH_DIR=../openhash
+make sanitize OPENHASH_DIR=../openhash
+make memcheck OPENHASH_DIR=../openhash
+make format-check tidy OPENHASH_DIR=../openhash
+make fuzz OPENHASH_DIR=../openhash FUZZ_CC=clang FUZZ_TIME=10
+```
+
+`make memcheck` needs `valgrind`. `make fuzz` needs Clang with libFuzzer.
+`make tidy` and `make format-check` need `clang-tidy` and `clang-format`.
 
 ## CI
 
 `.github/workflows/ci.yml` runs these jobs:
 
 - `build-and-test`: Ubuntu (GCC and Clang), macOS (Clang, `macos-15-intel`) and
-  Windows (MSVC), Release, warnings as errors, CTest.
-- `sanitizers`: Clang with AddressSanitizer and UndefinedBehaviorSanitizer.
+  Windows (MSVC), Release, warnings as errors, with the stress and benchmark
+  targets enabled, then CTest.
+- `sanitizers`: Clang with AddressSanitizer and UndefinedBehaviorSanitizer, CTest.
 - `coverage`: GCC with `gcov` reports for the library and for the allocation
   test build, uploaded as an artifact.
 - `quality`: `make format-check`, `make tidy`, `make werror`.
@@ -95,14 +115,3 @@ results are reported in the final summary of this work.
 - `package-consumer`: installs openhash and openconf to a prefix, builds the C
   and C++ consumers, and runs the CLI smoke test.
 - `linux-32-bit`: `-m32` build and CTest.
-
-None of these CI jobs has run on GitHub for this change. The results on this
-machine are local only.
-
-## Not verified here
-
-- MSVC, macOS and the Windows I/O adapter were not built or run on this
-  machine.
-- The 32-bit build from the CI job was not run here.
-- Coverage numbers were not collected locally.
-- The GitHub Actions workflow has not been executed.
