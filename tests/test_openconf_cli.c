@@ -370,7 +370,7 @@ static void test_write_failures_exit_2(const char *dir)
     read_scratch(err_stream, err, sizeof(err));
     CHECK(strcmp(err, "openconf-check: write error\n") == 0);
 
-    rewind(err_stream);
+    CHECK(fseek(err_stream, 0L, SEEK_SET) == 0);
     char *help[] = { "openconf-check", "--help", NULL };
     CHECK(openconf_cli_main(2, help, &io) == 2);
     read_scratch(err_stream, err, sizeof(err));
