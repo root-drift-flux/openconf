@@ -112,6 +112,7 @@ endif()
 add_executable(openconf-check
     cli/openconf_check.c
     cli/openconf_cli.c
+    cli/openconf_display.c
     ${OPENCONF_PLATFORM_SOURCE}
 )
 target_compile_features(openconf-check PRIVATE c_std_11)
@@ -153,12 +154,22 @@ if(OPENCONF_BUILD_TESTS)
     openconf_enable_warnings(test_openconf_alloc)
     add_test(NAME openconf_alloc COMMAND test_openconf_alloc)
 
-    add_executable(test_openconf_cli tests/test_openconf_cli.c cli/openconf_cli.c)
+    add_executable(test_openconf_cli tests/test_openconf_cli.c cli/openconf_cli.c
+        cli/openconf_display.c
+    )
     target_compile_features(test_openconf_cli PRIVATE c_std_11)
     target_include_directories(test_openconf_cli PRIVATE cli src)
     target_link_libraries(test_openconf_cli PRIVATE openconf::openconf)
     openconf_enable_warnings(test_openconf_cli)
     add_test(NAME openconf_cli COMMAND test_openconf_cli ${CMAKE_CURRENT_BINARY_DIR})
+
+    add_executable(test_openconf_display tests/test_openconf_display.c
+        cli/openconf_display.c
+    )
+    target_compile_features(test_openconf_display PRIVATE c_std_11)
+    target_include_directories(test_openconf_display PRIVATE cli)
+    openconf_enable_warnings(test_openconf_display)
+    add_test(NAME openconf_display COMMAND test_openconf_display)
 
     # Uses the same platform adapter as the executable, on every operating system.
     add_executable(test_openconf_platform tests/test_openconf_platform.c

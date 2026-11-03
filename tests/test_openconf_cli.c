@@ -443,6 +443,48 @@ static void test_read_error_is_per_input(const char *dir)
     remove_scratch(dir, "openconf_cli_err.tmp");
 }
 
+/*
+ * File names come from the command line and can hold anything. Each name here
+ * is missing, so the CLI prints a read error with it. The expected text is the
+ * escaped form from the display rules: a newline cannot start a new line, and
+ * an escape byte cannot reach the terminal.
+ */
+static void test_display_names_are_escaped(const char *dir)
+{
+    fake_fs fs = { files, 0, 0, "", 0, 0 };
+    char out[512];
+    char err[1024];
+    char *argv_list[] = { "openconf-check",
+                          "ok.ini\n[x]",
+                          "\"quoted.ini",
+                          "C:\\dir\\f.ini",
+                          "bad\x1b[2Kname",
+                          "tab\tname",
+                          NULL };
+    int status =
+        run_cli(&fs, dir, 6, argv_list, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 2);
+    CHECK(strcmp(err, "\"ok.ini\\n[x]\": error: no such file\n"
+                      "\"\\\"quoted.ini\": error: no such file\n"
+                      "C:\\dir\\f.ini: error: no such file\n"
+                      "\"bad\\x1B[2Kname\": error: no such file\n"
+                      "\"tab\\tname\": error: no such file\n") == 0);
+}
+
+/* The syntax-error diagnostic prints the escaped name too. */
+static void test_syntax_error_name_is_escaped(const char *dir)
+{
+    static const fake_file odd_files[] = { FILE_ENTRY("x\ny.ini", "bad\n") };
+    fake_fs fs = { odd_files, 1, 0, "", 0, 0 };
+    char out[256];
+    char err[256];
+    char *argv_list[] = { "openconf-check", "x\ny.ini", NULL };
+    int status =
+        run_cli(&fs, dir, 2, argv_list, out, sizeof(out), err, sizeof(err));
+    CHECK(status == 1);
+    CHECK(strcmp(err, "\"x\\ny.ini\":1:4: error: missing '='\n") == 0);
+}
+
 static void test_stdin(const char *dir)
 {
     fake_fs fs = {
@@ -519,6 +561,8 @@ int main(int argc, char **argv)
     test_error_order_both_ways(dir);
     test_write_failures_exit_2(dir);
     test_read_error_is_per_input(dir);
+    test_display_names_are_escaped(dir);
+    test_syntax_error_name_is_escaped(dir);
     test_stdin(dir);
     test_allow_duplicates(dir);
 

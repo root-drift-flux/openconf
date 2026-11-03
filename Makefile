@@ -21,11 +21,12 @@ OPENHASH_OBJ = openhash_dep.o
 
 FORMAT_SOURCES = openconf.c openconf.h openconf_internal.h \
 	cli/openconf_check.c cli/openconf_cli.c cli/openconf_cli.h \
+	cli/openconf_display.c cli/openconf_display.h \
 	src/platform.h src/platform_stdio.h src/platform_stdio.c \
 	src/platform_posix.c src/platform_win32.c \
 	tests/test_openconf.c tests/test_openconf_model.c \
 	tests/test_openconf_alloc.c tests/test_openconf_cli.c \
-	tests/test_openconf_platform.c \
+	tests/test_openconf_display.c tests/test_openconf_platform.c \
 	tests/stress_openconf.c fuzz/fuzz_openconf.c bench/bench_openconf.c \
 	tests/package/main.c tests/package/main.cpp
 
@@ -34,7 +35,7 @@ LIB_TARGET = libopenconf.a
 LIB_OBJS = openconf.o
 LIB_LINK = $(LIB_TARGET) $(OPENHASH_OBJ)
 TEST_TARGETS = test_openconf test_openconf_model test_openconf_alloc \
-	test_openconf_cli test_openconf_platform
+	test_openconf_cli test_openconf_display test_openconf_platform
 STRESS_TARGET = test_openconf_stress
 BENCH_TARGET = bench_openconf
 FUZZ_TARGET = fuzz_openconf
@@ -68,8 +69,8 @@ $(TARGET): cli/openconf_check.c cli/openconf_cli.c cli/openconf_cli.h \
 	src/platform.h src/platform_stdio.c src/platform_posix.c $(LIB_TARGET) \
 	$(OPENHASH_OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Icli -Isrc \
-		cli/openconf_check.c cli/openconf_cli.c src/platform_stdio.c \
-		src/platform_posix.c \
+		cli/openconf_check.c cli/openconf_cli.c cli/openconf_display.c \
+		src/platform_stdio.c src/platform_posix.c \
 		$(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
 
 test_openconf: tests/test_openconf.c openconf.h $(LIB_TARGET) $(OPENHASH_OBJ)
@@ -97,10 +98,17 @@ test_openconf_platform: tests/test_openconf_platform.c src/platform.h \
 		src/platform_posix.c \
 		$(LDFLAGS) $(LDLIBS) -o $@
 
+test_openconf_display: tests/test_openconf_display.c cli/openconf_display.c \
+	cli/openconf_display.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Icli \
+		tests/test_openconf_display.c cli/openconf_display.c \
+		$(LDFLAGS) $(LDLIBS) -o $@
+
 test_openconf_cli: tests/test_openconf_cli.c cli/openconf_cli.c \
-	cli/openconf_cli.h src/platform.h $(LIB_TARGET) $(OPENHASH_OBJ)
+	cli/openconf_cli.h cli/openconf_display.c src/platform.h $(LIB_TARGET) \
+	$(OPENHASH_OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Icli -Isrc \
-		tests/test_openconf_cli.c cli/openconf_cli.c \
+		tests/test_openconf_cli.c cli/openconf_cli.c cli/openconf_display.c \
 		$(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
 
 $(STRESS_TARGET): tests/stress_openconf.c openconf.h $(LIB_TARGET) \
@@ -124,6 +132,7 @@ test: $(TEST_TARGETS)
 	./test_openconf_model
 	./test_openconf_alloc
 	./test_openconf_cli .
+	./test_openconf_display
 	./test_openconf_platform .
 
 stress: $(STRESS_TARGET)
@@ -143,6 +152,7 @@ memcheck: $(TEST_TARGETS)
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_model
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_alloc
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_cli .
+	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_display
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_platform .
 
 sanitize:
@@ -179,6 +189,10 @@ tidy:
 		$(CFLAGS) -I. -Isrc
 	$(CLANG_TIDY) -quiet tests/test_openconf_cli.c -- $(CPPFLAGS) \
 		$(CFLAGS) -I. -Icli -Isrc
+	$(CLANG_TIDY) -quiet cli/openconf_display.c -- $(CPPFLAGS) $(CFLAGS) \
+		-I. -Icli
+	$(CLANG_TIDY) -quiet tests/test_openconf_display.c -- $(CPPFLAGS) \
+		$(CFLAGS) -I. -Icli
 	$(CLANG_TIDY) -quiet tests/stress_openconf.c -- $(CPPFLAGS) $(CFLAGS) -I.
 	$(CLANG_TIDY) -quiet fuzz/fuzz_openconf.c -- $(CPPFLAGS) $(CFLAGS) \
 		$(OPENHASH_CFLAGS) -I.

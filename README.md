@@ -75,6 +75,13 @@ Usage: openconf-check [--allow-duplicates] FILE [FILE...]
 ```
 
 - `-` reads standard input. It may appear at most once.
+- A file name in a diagnostic is printed unchanged when it is plain: not
+  empty, not starting with `"`, and containing no ASCII control byte, no
+  UTF-8 encoded C1 control (`C2 80` to `C2 9F`), and no byte outside valid
+  UTF-8. Any other name is printed in double quotes with escapes: `\"`, `\\`,
+  `\n`, `\r`, `\t`, and `\xHH` (two uppercase hex digits) for every other
+  control byte, C1 control or invalid UTF-8 byte. A backslash is doubled only
+  inside quotes, so a plain Windows path is printed as it was given.
 - A file whose name starts with `-` must be passed as `./-name`. The `--`
   end-of-options marker is not supported: any argument that starts with `-`,
   other than a lone `-`, is treated as an option and is a usage error.
