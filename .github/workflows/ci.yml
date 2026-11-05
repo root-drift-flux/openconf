@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     strategy:
@@ -26,7 +29,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     name: ${{ matrix.os }} (${{ matrix.compiler }})
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure
         run: cmake -S . -B build ${{ matrix.configure_args }} -DCMAKE_BUILD_TYPE=Release -DOPENCONF_BUILD_TESTS=ON -DOPENCONF_BUILD_STRESS=ON -DOPENCONF_BUILD_BENCHMARKS=ON -DOPENCONF_WARNINGS_AS_ERRORS=ON
       - name: Build
@@ -40,7 +45,9 @@ jobs:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure
         run: cmake -S . -B build -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Debug -DOPENCONF_BUILD_TESTS=ON -DOPENCONF_BUILD_STRESS=ON -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
       - name: Build
@@ -51,7 +58,9 @@ jobs:
   coverage:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure
         run: cmake -S . -B build -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug -DOPENCONF_BUILD_TESTS=ON -DCMAKE_C_FLAGS="--coverage -O0" -DCMAKE_EXE_LINKER_FLAGS="--coverage"
       - name: Build and test
@@ -69,7 +78,7 @@ jobs:
           fi
           (cd coverage/library && gcov -b -c "$GITHUB_WORKSPACE/${library_notes[0]}")
           (cd coverage/alloc && gcov -b -c "$GITHUB_WORKSPACE/${alloc_notes[0]}")
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: coverage/
@@ -77,11 +86,14 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
           repository: root-drift-flux/openhash
-          ref: v1.0.0
+          ref: fddfa3a04c33891d45643cead7e3e0e50de953c7 # v1.0.0
           path: openhash
       - name: Install tools
         run: |
@@ -100,11 +112,14 @@ jobs:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
           repository: root-drift-flux/openhash
-          ref: v1.0.0
+          ref: fddfa3a04c33891d45643cead7e3e0e50de953c7 # v1.0.0
           path: openhash
       - name: Run bounded fuzzing on a copy of the committed corpus
         run: make fuzz OPENHASH_DIR=openhash FUZZ_CC=clang FUZZ_TIME=5
@@ -112,11 +127,14 @@ jobs:
   package-consumer:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
           repository: root-drift-flux/openhash
-          ref: v1.0.0
+          ref: fddfa3a04c33891d45643cead7e3e0e50de953c7 # v1.0.0
           path: openhash
       - name: Install openhash
         run: |
@@ -150,7 +168,9 @@ jobs:
   linux-32-bit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install 32-bit toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-multilib
       - name: Configure
