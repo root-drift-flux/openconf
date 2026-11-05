@@ -63,11 +63,13 @@ static void set_message(char *error, size_t error_size, const char *text)
 }
 
 static openconf_platform_status fake_read_file(void *context, const char *path,
+                                               size_t max_bytes,
                                                unsigned char **out_data,
                                                size_t *out_size, char *error,
                                                size_t error_size)
 {
     fake_fs *fs = context;
+    (void)max_bytes;
     for (size_t i = 0; i < fs->file_count; i++) {
         if (strcmp(fs->files[i].name, path) == 0) {
             *out_data = copy_bytes(fs->files[i].data, fs->files[i].size);
@@ -79,12 +81,13 @@ static openconf_platform_status fake_read_file(void *context, const char *path,
     return OPENCONF_PLATFORM_IO_ERROR;
 }
 
-static openconf_platform_status fake_read_stdin(void *context,
+static openconf_platform_status fake_read_stdin(void *context, size_t max_bytes,
                                                 unsigned char **out_data,
                                                 size_t *out_size, char *error,
                                                 size_t error_size)
 {
     fake_fs *fs = context;
+    (void)max_bytes;
     if (fs->stdin_fails) {
         set_message(error, error_size, "stdin unavailable");
         return OPENCONF_PLATFORM_IO_ERROR;
@@ -152,6 +155,7 @@ static int run_cli(fake_fs *fs, const char *dir, int argc, char **argv,
     io.read_file = fake_read_file;
     io.read_stdin = fake_read_stdin;
     io.free_buffer = fake_free_buffer;
+    io.max_input_bytes = OPENCONF_CLI_MAX_INPUT_BYTES;
     io.out = out_stream;
     io.err = err_stream;
 
@@ -361,6 +365,7 @@ static void test_write_failures_exit_2(const char *dir)
     io.read_file = fake_read_file;
     io.read_stdin = fake_read_stdin;
     io.free_buffer = fake_free_buffer;
+    io.max_input_bytes = OPENCONF_CLI_MAX_INPUT_BYTES;
     io.out = read_only;
     io.err = err_stream;
 
@@ -387,10 +392,11 @@ static void test_write_failures_exit_2(const char *dir)
  * at all. A reader that sets nothing must not inherit the previous message.
  */
 static openconf_platform_status
-fake_read_bad_or_silent(void *context, const char *path,
+fake_read_bad_or_silent(void *context, const char *path, size_t max_bytes,
                         unsigned char **out_data, size_t *out_size, char *error,
                         size_t error_size)
 {
+    (void)max_bytes;
     (void)context;
     (void)out_data;
     (void)out_size;
@@ -424,6 +430,7 @@ static void test_read_error_is_per_input(const char *dir)
     io.read_file = fake_read_bad_or_silent;
     io.read_stdin = fake_read_stdin;
     io.free_buffer = fake_free_buffer;
+    io.max_input_bytes = OPENCONF_CLI_MAX_INPUT_BYTES;
     io.out = out_stream;
     io.err = err_stream;
 
@@ -483,6 +490,131 @@ static void test_syntax_error_name_is_escaped(const char *dir)
         run_cli(&fs, dir, 2, argv_list, out, sizeof(out), err, sizeof(err));
     CHECK(status == 1);
     CHECK(strcmp(err, "\"x\\ny.ini\":1:4: error: missing '='\n") == 0);
+}
+
+/* The real platform readers, used only by the input limit test. */
+static openconf_platform_status real_read_file(void *context, const char *path,
+                                               size_t max_bytes,
+                                               unsigned char **out_data,
+                                               size_t *out_size, char *error,
+                                               size_t error_size)
+{
+    (void)context;
+    return openconf_platform_read_file(path, max_bytes, out_data, out_size,
+                                       error, error_size);
+}
+
+static openconf_platform_status real_read_stdin(void *context, size_t max_bytes,
+                                                unsigned char **out_data,
+                                                size_t *out_size, char *error,
+                                                size_t error_size)
+{
+    (void)context;
+    return openconf_platform_read_stdin(max_bytes, out_data, out_size, error,
+                                        error_size);
+}
+
+static void real_free_buffer(void *context, void *buffer)
+{
+    (void)context;
+    openconf_platform_free(buffer);
+}
+
+/* Runs the CLI over real files with the given input limit; returns the status.
+ */
+static int run_real_cli(const char *dir, int argc, char **argv,
+                        size_t max_bytes, char *err, size_t err_size)
+{
+    FILE *out_stream = open_scratch(dir, "openconf_limit_out.tmp", "w+b");
+    FILE *err_stream = open_scratch(dir, "openconf_limit_err.tmp", "w+b");
+    CHECK(out_stream != NULL);
+    CHECK(err_stream != NULL);
+    if (out_stream == NULL || err_stream == NULL) {
+        if (out_stream != NULL) {
+            fclose(out_stream);
+        }
+        if (err_stream != NULL) {
+            fclose(err_stream);
+        }
+        err[0] = '\0';
+        return -1;
+    }
+
+    openconf_cli_io io;
+    io.context = NULL;
+    io.read_file = real_read_file;
+    io.read_stdin = real_read_stdin;
+    io.free_buffer = real_free_buffer;
+    io.max_input_bytes = max_bytes;
+    io.out = out_stream;
+    io.err = err_stream;
+    int status = openconf_cli_main(argc, argv, &io);
+
+    read_scratch(err_stream, err, err_size);
+    fclose(out_stream);
+    fclose(err_stream);
+    remove_scratch(dir, "openconf_limit_out.tmp");
+    remove_scratch(dir, "openconf_limit_err.tmp");
+    return status;
+}
+
+static int write_limit_file(const char *path, const unsigned char *data,
+                            size_t size)
+{
+    FILE *stream = fopen(path, "wb");
+    if (stream == NULL) {
+        return 0;
+    }
+    size_t written = fwrite(data, 1u, size, stream);
+    int closed = fclose(stream);
+    return written == size && closed == 0;
+}
+
+/*
+ * The limit is enforced by the real platform reader, so this test uses real
+ * files and a 64-byte limit to keep the sizes small. The exact-size file ends
+ * in an invalid line, so it fails to parse only if every byte was read. The
+ * one-byte-over file must fail with "input too large" and no parse output.
+ */
+static void test_input_limit_with_real_files(const char *dir)
+{
+    char exact_path[512];
+    char over_path[512];
+    snprintf(exact_path, sizeof(exact_path), "%s/limit_exact.ini", dir);
+    snprintf(over_path, sizeof(over_path), "%s/limit_over.ini", dir);
+
+    /* "k = v" line, 54 blank lines, then "bad": 6 + 54 + 4 = 64 bytes. */
+    unsigned char exact[64];
+    memset(exact, '\n', sizeof(exact));
+    memcpy(exact, "k = v\n", 6u);
+    memcpy(exact + 60, "bad\n", 4u);
+
+    unsigned char over[65];
+    memset(over, '\n', sizeof(over));
+    memcpy(over, "k = v\n", 6u);
+    memcpy(over + 60, "bad\n", 4u);
+
+    CHECK(write_limit_file(exact_path, exact, sizeof(exact)));
+    CHECK(write_limit_file(over_path, over, sizeof(over)));
+
+    char err[512];
+    char expected[600];
+    char *exact_argv[] = { "openconf-check", exact_path, NULL };
+    int status = run_real_cli(dir, 2, exact_argv, 64u, err, sizeof(err));
+    CHECK(status == 1);
+    snprintf(expected, sizeof(expected), "%s:56:4: error: missing '='\n",
+             exact_path);
+    CHECK(strcmp(err, expected) == 0);
+
+    char *over_argv[] = { "openconf-check", over_path, NULL };
+    status = run_real_cli(dir, 2, over_argv, 64u, err, sizeof(err));
+    CHECK(status == 2);
+    snprintf(expected, sizeof(expected), "%s: error: input too large\n",
+             over_path);
+    CHECK(strcmp(err, expected) == 0);
+
+    remove(exact_path);
+    remove(over_path);
 }
 
 static void test_stdin(const char *dir)
@@ -563,6 +695,7 @@ int main(int argc, char **argv)
     test_read_error_is_per_input(dir);
     test_display_names_are_escaped(dir);
     test_syntax_error_name_is_escaped(dir);
+    test_input_limit_with_real_files(dir);
     test_stdin(dir);
     test_allow_duplicates(dir);
 

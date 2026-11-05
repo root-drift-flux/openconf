@@ -62,6 +62,10 @@ typedef struct {
  * return OC_OUT_OF_MEMORY with line and column 0 and error code
  * OC_ERROR_NONE. Invalid arguments return OC_INVALID_ARGUMENT and, when
  * out_document is non-NULL, store NULL.
+ *
+ * The library imposes no size limit. Callers must bound the size of the input
+ * themselves before parsing, because the document is built in memory and the
+ * input size is not checked against any maximum.
  */
 openconf_status openconf_parse(const char *data, size_t size,
                                const openconf_options *options,

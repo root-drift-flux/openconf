@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,10 @@
  */
 
 static int failures;
+
+/* Limit for the checks that are not about the limit. Larger than any test file.
+ */
+#define TEST_LIMIT ((size_t)1u << 20)
 
 #define CHECK(condition)                                               \
     do {                                                               \
@@ -67,7 +72,7 @@ static void check_sized_file(const char *dir, size_t size)
     size_t read_size = 0;
     char error[160] = "";
     openconf_platform_status status = openconf_platform_read_file(
-        path, &data, &read_size, error, sizeof(error));
+        path, TEST_LIMIT, &data, &read_size, error, sizeof(error));
     CHECK(status == OPENCONF_PLATFORM_OK);
     CHECK(read_size == size);
     if (status == OPENCONF_PLATFORM_OK && read_size == size && size > 0) {
@@ -96,7 +101,7 @@ static void check_crlf_and_eof_marker(const char *dir)
     size_t read_size = 0;
     char error[160] = "";
     openconf_platform_status status = openconf_platform_read_file(
-        path, &data, &read_size, error, sizeof(error));
+        path, TEST_LIMIT, &data, &read_size, error, sizeof(error));
     CHECK(status == OPENCONF_PLATFORM_OK);
     CHECK(read_size == size);
     if (status == OPENCONF_PLATFORM_OK && read_size == size) {
@@ -113,8 +118,8 @@ static void check_missing_file(const char *dir)
     unsigned char *data = NULL;
     size_t size = 0;
     char error[160] = "";
-    openconf_platform_status status =
-        openconf_platform_read_file(path, &data, &size, error, sizeof(error));
+    openconf_platform_status status = openconf_platform_read_file(
+        path, TEST_LIMIT, &data, &size, error, sizeof(error));
     CHECK(status == OPENCONF_PLATFORM_IO_ERROR);
     CHECK(error[0] != '\0');
     CHECK(data == NULL);
@@ -129,8 +134,8 @@ static void check_directory_input(const char *dir)
     unsigned char *data = NULL;
     size_t size = 0;
     char error[160] = "";
-    openconf_platform_status status =
-        openconf_platform_read_file(dir, &data, &size, error, sizeof(error));
+    openconf_platform_status status = openconf_platform_read_file(
+        dir, TEST_LIMIT, &data, &size, error, sizeof(error));
     CHECK(status == OPENCONF_PLATFORM_IO_ERROR);
     CHECK(error[0] != '\0');
     CHECK(data == NULL);
@@ -154,7 +159,7 @@ static void check_repeated_reads(const char *dir)
         unsigned char *data = NULL;
         size_t size = 0;
         char error[160] = "";
-        if (openconf_platform_read_file(path, &data, &size, error,
+        if (openconf_platform_read_file(path, TEST_LIMIT, &data, &size, error,
                                         sizeof(error)) !=
             OPENCONF_PLATFORM_OK) {
             every_read_ok = 0;
@@ -172,13 +177,79 @@ static void check_invalid_arguments(void)
     unsigned char *data = NULL;
     size_t size = 0;
     char error[160] = "";
-    CHECK(
-        openconf_platform_read_file(NULL, &data, &size, error, sizeof(error)) ==
-        OPENCONF_PLATFORM_INVALID_ARGUMENT);
-    CHECK(openconf_platform_read_file("x", NULL, &size, error, sizeof(error)) ==
+    CHECK(openconf_platform_read_file(NULL, TEST_LIMIT, &data, &size, error,
+                                      sizeof(error)) ==
           OPENCONF_PLATFORM_INVALID_ARGUMENT);
-    CHECK(openconf_platform_read_file("x", &data, NULL, error, sizeof(error)) ==
+    CHECK(openconf_platform_read_file("x", TEST_LIMIT, NULL, &size, error,
+                                      sizeof(error)) ==
           OPENCONF_PLATFORM_INVALID_ARGUMENT);
+    CHECK(openconf_platform_read_file("x", TEST_LIMIT, &data, NULL, error,
+                                      sizeof(error)) ==
+          OPENCONF_PLATFORM_INVALID_ARGUMENT);
+}
+
+/*
+ * The limit is exact: a file of exactly max bytes is read in full, and a file
+ * of max + 1 bytes fails with TOO_LARGE, with no data and the message "input
+ * too large". Zero and SIZE_MAX limits behave the same way.
+ */
+static void check_input_limit(const char *dir)
+{
+    char path[512];
+    unsigned char bytes[101];
+    unsigned char *data = NULL;
+    size_t size = 0;
+    char error[160] = "";
+    openconf_platform_status status;
+
+    for (size_t i = 0; i < sizeof(bytes); i++) {
+        bytes[i] = pattern_byte(i);
+    }
+
+    make_path(path, sizeof(path), dir, "limit_100.bin");
+    CHECK(write_bytes(path, bytes, 100u));
+    status = openconf_platform_read_file(path, 100u, &data, &size, error,
+                                         sizeof(error));
+    CHECK(status == OPENCONF_PLATFORM_OK);
+    CHECK(size == 100u);
+    if (status == OPENCONF_PLATFORM_OK && size == 100u) {
+        CHECK(memcmp(data, bytes, 100u) == 0);
+    }
+    openconf_platform_free(data);
+    data = NULL;
+    remove(path);
+
+    make_path(path, sizeof(path), dir, "limit_101.bin");
+    CHECK(write_bytes(path, bytes, 101u));
+    status = openconf_platform_read_file(path, 100u, &data, &size, error,
+                                         sizeof(error));
+    CHECK(status == OPENCONF_PLATFORM_TOO_LARGE);
+    CHECK(data == NULL);
+    CHECK(strcmp(error, "input too large") == 0);
+    remove(path);
+
+    make_path(path, sizeof(path), dir, "limit_one.bin");
+    CHECK(write_bytes(path, bytes, 1u));
+    status = openconf_platform_read_file(path, 0u, &data, &size, error,
+                                         sizeof(error));
+    CHECK(status == OPENCONF_PLATFORM_TOO_LARGE);
+    CHECK(data == NULL);
+    status = openconf_platform_read_file(path, SIZE_MAX, &data, &size, error,
+                                         sizeof(error));
+    CHECK(status == OPENCONF_PLATFORM_OK);
+    CHECK(size == 1u);
+    openconf_platform_free(data);
+    data = NULL;
+    remove(path);
+
+    make_path(path, sizeof(path), dir, "limit_empty.bin");
+    CHECK(write_bytes(path, bytes, 0u));
+    status = openconf_platform_read_file(path, 0u, &data, &size, error,
+                                         sizeof(error));
+    CHECK(status == OPENCONF_PLATFORM_OK);
+    CHECK(size == 0u);
+    openconf_platform_free(data);
+    remove(path);
 }
 
 int main(int argc, char **argv)
@@ -195,6 +266,7 @@ int main(int argc, char **argv)
     check_directory_input(dir);
     check_repeated_reads(dir);
     check_invalid_arguments();
+    check_input_limit(dir);
 
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);

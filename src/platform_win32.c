@@ -11,10 +11,9 @@
  * in platform_stdio.c.
  */
 
-openconf_platform_status openconf_platform_read_stdin(unsigned char **out_data,
-                                                      size_t *out_size,
-                                                      char *error,
-                                                      size_t error_size)
+openconf_platform_status
+openconf_platform_read_stdin(size_t max_bytes, unsigned char **out_data,
+                             size_t *out_size, char *error, size_t error_size)
 {
     if (out_data == NULL || out_size == NULL) {
         return OPENCONF_PLATFORM_INVALID_ARGUMENT;
@@ -24,6 +23,6 @@ openconf_platform_status openconf_platform_read_stdin(unsigned char **out_data,
                                           "cannot set binary stdin");
         return OPENCONF_PLATFORM_IO_ERROR;
     }
-    return openconf_platform_stdio_read_stream(stdin, out_data, out_size, error,
-                                               error_size);
+    return openconf_platform_stdio_read_stream(stdin, max_bytes, out_data,
+                                               out_size, error, error_size);
 }

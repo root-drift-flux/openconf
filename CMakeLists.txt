@@ -155,7 +155,7 @@ if(OPENCONF_BUILD_TESTS)
     add_test(NAME openconf_alloc COMMAND test_openconf_alloc)
 
     add_executable(test_openconf_cli tests/test_openconf_cli.c cli/openconf_cli.c
-        cli/openconf_display.c
+        cli/openconf_display.c ${OPENCONF_PLATFORM_SOURCE}
     )
     target_compile_features(test_openconf_cli PRIVATE c_std_11)
     target_include_directories(test_openconf_cli PRIVATE cli src)
@@ -203,6 +203,28 @@ if(OPENCONF_BUILD_TESTS)
         -DCHECK_ARG=-
         -DINPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/crlf_stdin.ini
         -DEXPECT_EXIT=0 -P ${openconf_check_script})
+
+    if(UNIX)
+        # A device with no end must stop at the input limit, as a file and as
+        # standard input. The FIFO case checks that a FIFO is read by bytes.
+        add_test(NAME openconf_check_devzero_file COMMAND ${CMAKE_COMMAND}
+            -DCHECK_BIN=$<TARGET_FILE:openconf-check>
+            -DCHECK_ARG=/dev/zero
+            -DEXPECT_EXIT=2 "-DEXPECT_STDERR=input too large"
+            -P ${openconf_check_script})
+        add_test(NAME openconf_check_devzero_stdin COMMAND ${CMAKE_COMMAND}
+            -DCHECK_BIN=$<TARGET_FILE:openconf-check>
+            -DCHECK_ARG=-
+            -DINPUT_FILE=/dev/zero
+            -DEXPECT_EXIT=2 "-DEXPECT_STDERR=<stdin>: error: input too large"
+            -P ${openconf_check_script})
+        add_test(NAME openconf_check_fifo COMMAND sh
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/fifo_check.sh
+            $<TARGET_FILE:openconf-check> ${CMAKE_CURRENT_BINARY_DIR})
+        set_tests_properties(openconf_check_devzero_file
+            openconf_check_devzero_stdin openconf_check_fifo
+            PROPERTIES TIMEOUT 120)
+    endif()
 endif()
 
 if(OPENCONF_BUILD_STRESS)

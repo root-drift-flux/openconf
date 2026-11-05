@@ -105,10 +105,11 @@ test_openconf_display: tests/test_openconf_display.c cli/openconf_display.c \
 		$(LDFLAGS) $(LDLIBS) -o $@
 
 test_openconf_cli: tests/test_openconf_cli.c cli/openconf_cli.c \
-	cli/openconf_cli.h cli/openconf_display.c src/platform.h $(LIB_TARGET) \
-	$(OPENHASH_OBJ)
+	cli/openconf_cli.h cli/openconf_display.c src/platform.h \
+	src/platform_stdio.c src/platform_posix.c $(LIB_TARGET) $(OPENHASH_OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Icli -Isrc \
 		tests/test_openconf_cli.c cli/openconf_cli.c cli/openconf_display.c \
+		src/platform_stdio.c src/platform_posix.c \
 		$(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
 
 $(STRESS_TARGET): tests/stress_openconf.c openconf.h $(LIB_TARGET) \

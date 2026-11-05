@@ -26,9 +26,9 @@ void openconf_platform_stdio_set_error(char *error, size_t error_size,
 }
 
 openconf_platform_status
-openconf_platform_stdio_read_stream(FILE *stream, unsigned char **out_data,
-                                    size_t *out_size, char *error,
-                                    size_t error_size)
+openconf_platform_stdio_read_stream(FILE *stream, size_t max_bytes,
+                                    unsigned char **out_data, size_t *out_size,
+                                    char *error, size_t error_size)
 {
     size_t capacity = 8192u;
     size_t size = 0;
@@ -58,10 +58,24 @@ openconf_platform_stdio_read_stream(FILE *stream, unsigned char **out_data,
             capacity = new_capacity;
         }
 
+        /*
+         * size never exceeds max_bytes here. Ask for at most one byte past the
+         * limit, so an oversized input is caught at max_bytes + 1 bytes.
+         */
         size_t wanted = capacity - size;
+        size_t room = max_bytes - size;
+        if (wanted - 1u > room) {
+            wanted = room + 1u;
+        }
         errno = 0;
         size_t read_count = fread(buffer + size, 1u, wanted, stream);
         size += read_count;
+        if (size > max_bytes) {
+            free(buffer);
+            openconf_platform_stdio_set_error(error, error_size,
+                                              "input too large");
+            return OPENCONF_PLATFORM_TOO_LARGE;
+        }
         if (read_count < wanted) {
             if (ferror(stream)) {
                 int saved = errno;
@@ -81,8 +95,9 @@ openconf_platform_stdio_read_stream(FILE *stream, unsigned char **out_data,
 }
 
 openconf_platform_status
-openconf_platform_read_file(const char *path, unsigned char **out_data,
-                            size_t *out_size, char *error, size_t error_size)
+openconf_platform_read_file(const char *path, size_t max_bytes,
+                            unsigned char **out_data, size_t *out_size,
+                            char *error, size_t error_size)
 {
     if (path == NULL || out_data == NULL || out_size == NULL) {
         return OPENCONF_PLATFORM_INVALID_ARGUMENT;
@@ -99,7 +114,7 @@ openconf_platform_read_file(const char *path, unsigned char **out_data,
     }
 
     openconf_platform_status status = openconf_platform_stdio_read_stream(
-        stream, out_data, out_size, error, error_size);
+        stream, max_bytes, out_data, out_size, error, error_size);
     fclose(stream);
     return status;
 }

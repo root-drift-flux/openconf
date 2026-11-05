@@ -153,11 +153,13 @@ int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io)
 
         if (argument[0] == '-' && argument[1] == '\0') {
             display_name = "<stdin>";
-            read_status = io->read_stdin(io->context, &data, &size, read_error,
-                                         sizeof(read_error));
+            read_status =
+                io->read_stdin(io->context, io->max_input_bytes, &data, &size,
+                               read_error, sizeof(read_error));
         } else {
-            read_status = io->read_file(io->context, argument, &data, &size,
-                                        read_error, sizeof(read_error));
+            read_status =
+                io->read_file(io->context, argument, io->max_input_bytes, &data,
+                              &size, read_error, sizeof(read_error));
         }
 
         if (read_status != OPENCONF_PLATFORM_OK) {

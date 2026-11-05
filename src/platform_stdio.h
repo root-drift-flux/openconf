@@ -23,9 +23,9 @@ void openconf_platform_stdio_set_error(char *error, size_t error_size,
 
 /* Reads all remaining bytes from an open stream into a malloc buffer. */
 openconf_platform_status
-openconf_platform_stdio_read_stream(FILE *stream, unsigned char **out_data,
-                                    size_t *out_size, char *error,
-                                    size_t error_size);
+openconf_platform_stdio_read_stream(FILE *stream, size_t max_bytes,
+                                    unsigned char **out_data, size_t *out_size,
+                                    char *error, size_t error_size);
 
 #ifdef __cplusplus
 }

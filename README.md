@@ -101,10 +101,13 @@ Exit codes:
 | --- | --- |
 | 0 | Every input parsed successfully. |
 | 1 | At least one input has a syntax or duplicate error, and no input had an I/O error. |
-| 2 | An I/O, allocation or usage error occurred. This takes precedence over exit 1. |
+| 2 | An I/O, allocation, input size or usage error occurred. This takes precedence over exit 1. |
 
-There is no fixed maximum input size. The CLI reads each file in full with
-overflow-checked buffer growth, so the limit is available memory. An
+Each input, whether a file or standard input, may be at most 64 MiB
+(67,108,864 bytes). A larger input prints `FILE: error: input too large` (or
+`<stdin>: error: input too large`) and exits 2. The limit counts the bytes
+read, so it also applies to FIFOs and devices. The library API has no limit:
+callers must bound the size of the input they pass to `openconf_parse`. An
 allocation failure exits 2.
 
 Example:
