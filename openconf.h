@@ -85,6 +85,13 @@ void openconf_destroy(openconf_document *document);
  * *out_value, OC_INVALID_ARGUMENT for invalid pointers or names, and
  * OC_OUT_OF_MEMORY when a long lookup key cannot be allocated. The returned
  * pointer is owned by document and remains valid until openconf_destroy.
+ *
+ * A value is a NUL-terminated string. A quoted value can hold any byte except
+ * NUL, because \xHH escapes decode to any non-zero byte. That includes control
+ * characters, DEL, and bytes that are not valid UTF-8. Raw control bytes are
+ * rejected in the input, so these bytes appear only through escapes. Callers
+ * must escape such values before printing them or passing them to another
+ * system.
  */
 openconf_status openconf_get(const openconf_document *document,
                              const char *section, const char *key,
@@ -96,6 +103,7 @@ size_t openconf_entry_count(const openconf_document *document);
 /*
  * Visits one effective entry. section, key, and value are borrowed strings
  * valid for the duration of the callback and until the document is destroyed.
+ * Values follow the rule given for openconf_get.
  * Modifying or destroying the document during traversal is invalid.
  */
 typedef void (*openconf_visit_fn)(const char *section, const char *key,
