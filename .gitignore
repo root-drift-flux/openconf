@@ -4,6 +4,8 @@ tags
 /test_openconf_model
 /test_openconf_alloc
 /test_openconf_cli
+/test_openconf_display
+/test_openconf_platform
 /test_openconf_stress
 /bench_openconf
 /fuzz_openconf
