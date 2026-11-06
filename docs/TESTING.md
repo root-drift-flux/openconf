@@ -11,9 +11,10 @@ output of the code.
 | `test_openconf` | `openconf_unit` | `tests/test_openconf.c` | Diagnostic table (code, line and column for each error), accepted grammar edge cases, API argument handling, duplicate policies for lookup and iteration, lookup lifetime and ownership, hex escapes, and lookup keys at the stack buffer boundary. |
 | `test_openconf_model` | `openconf_model` | `tests/test_openconf_model.c` | Seeded generated valid documents checked against a model. A mutation pass inserts a known fault and checks the reported line and column, which are computed separately from the parser. |
 | `test_openconf_alloc` | `openconf_alloc` | `tests/test_openconf_alloc.c` | Allocation-failure sweep. Each allocation in openconf and in the openhash index is made to fail in turn. The test checks the error status and that nothing leaks. Also covers a long-key lookup and the entry-count limit. |
-| `test_openconf_cli` | `openconf_cli` | `tests/test_openconf_cli.c` | `openconf-check` behavior through an in-memory I/O adapter: file and stdin inputs, duplicates, `--allow-duplicates`, `--help`, `--version`, usage errors, write and read failures, error order, and exit codes. |
-| `test_openconf_platform` | `openconf_platform` | `tests/test_openconf_platform.c` | The platform adapter on real files in the scratch directory: empty, 8191, 8192, 8193 and 20000 byte files, CRLF and 0x1A kept exactly, a missing file, a directory, invalid arguments, and 2048 repeated reads to catch leaked streams. |
-| `openconf-check` (built executable) | `openconf_check_valid_fixture`, `openconf_check_invalid_fixture`, `openconf_check_missing_file`, `openconf_check_stdin_crlf` | `tests/cli_exit_check.cmake` | The built executable run through CTest: a valid fixture (exit 0), an invalid fixture (exit 1 and its diagnostic), a missing file (exit 2), and standard input with CRLF bytes (exit 0). CMake only. |
+| `test_openconf_cli` | `openconf_cli` | `tests/test_openconf_cli.c` | `openconf-check` behavior through an in-memory I/O adapter: file and stdin inputs, duplicates, `--allow-duplicates`, `--help`, `--version`, usage errors, write and read failures, error order, escaped file names in diagnostics, and exit codes. Also runs the real platform readers on real files at a 64-byte limit: the exact limit and one byte over. |
+| `test_openconf_display` | `openconf_display` | `tests/test_openconf_display.c` | File name display rules: plain names unchanged, quoting and escapes for controls, C1 controls, invalid UTF-8, leading quotes, and truncation with the full length returned. |
+| `test_openconf_platform` | `openconf_platform` | `tests/test_openconf_platform.c` | The platform adapter on real files in the scratch directory: empty, 8191, 8192, 8193 and 20000 byte files, CRLF and 0x1A kept exactly, a missing file, a directory, invalid arguments, 2048 repeated reads to catch leaked streams, and the input limit at its exact size, one byte over, zero and SIZE_MAX. |
+| `openconf-check` (built executable) | `openconf_check_valid_fixture`, `openconf_check_invalid_fixture`, `openconf_check_missing_file`, `openconf_check_stdin_crlf` (all platforms); `openconf_check_devzero_file`, `openconf_check_devzero_stdin`, `openconf_check_fifo` (POSIX only) | `tests/cli_exit_check.cmake`, `tests/fifo_check.sh` | The built executable run through CTest: a valid fixture (exit 0), an invalid fixture (exit 1 and its diagnostic), a missing file (exit 2), and standard input with CRLF bytes (exit 0). On POSIX, `/dev/zero` as a file and as standard input must stop with `input too large` (exit 2), and a FIFO holding an invalid line must be read and exit 1. CMake only. |
 | `test_openconf_stress` | `openconf_stress` | `tests/stress_openconf.c` | Generated document of 100,000 entries under both policies. Only built with `OPENCONF_BUILD_STRESS` or `make stress`. |
 | `fuzz_openconf` | not in CTest | `fuzz/fuzz_openconf.c` | libFuzzer harness. Checks that visited entries match lookups, that the two duplicate policies agree, and that malformed input leaves no leaks. Uses the corpus in `fuzz/corpus/`. |
 | `bench_openconf` | `openconf_bench_smoke` | `bench/bench_openconf.c` | Benchmark runner. CTest runs it with one repetition to check that it runs. Only built with `OPENCONF_BUILD_BENCHMARKS`. |
@@ -28,8 +29,8 @@ its exact length, so AddressSanitizer reports any read past the end.
 
 ## Platform coverage
 
-`test_openconf_platform` and the four `openconf-check` CTest cases build on
-every operating system where CMake runs the test suite. They use only portable
+`test_openconf_platform` and the four `openconf-check` cases without a device
+or FIFO build on every operating system where CMake runs the test suite. They use only portable
 C and the platform adapter that the executable uses. The directory case expects
 an I/O error on every system: POSIX fails on read, and Win32 fails on open. The
 repeated-read check fails on Windows if a stream is left open, because
@@ -43,7 +44,7 @@ unless `OPENHASH_DIR` is set.
 | Target | Purpose |
 | --- | --- |
 | `make all` | Build the library and the CLI. |
-| `make test` | Build and run the five test binaries. |
+| `make test` | Build and run the six test binaries. |
 | `make werror` | Clean build of everything with `-Werror`, then the tests. |
 | `make sanitize` | Tests and a bounded stress run under AddressSanitizer and UndefinedBehaviorSanitizer. |
 | `make memcheck` | Tests under Valgrind memcheck with leak checking. Needs `valgrind`. |
