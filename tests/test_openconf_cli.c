@@ -570,6 +570,14 @@ static int write_limit_file(const char *path, const unsigned char *data,
     return written == size && closed == 0;
 }
 
+/* Copies n bytes of text into dst. The terminator is not copied. */
+static void copy_text(unsigned char *dst, const char *text, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        dst[i] = (unsigned char)text[i];
+    }
+}
+
 /*
  * The limit is enforced by the real platform reader, so this test uses real
  * files and a 64-byte limit to keep the sizes small. The exact-size file ends
@@ -586,13 +594,13 @@ static void test_input_limit_with_real_files(const char *dir)
     /* "k = v" line, 54 blank lines, then "bad": 6 + 54 + 4 = 64 bytes. */
     unsigned char exact[64];
     memset(exact, '\n', sizeof(exact));
-    memcpy(exact, "k = v\n", 6u);
-    memcpy(exact + 60, "bad\n", 4u);
+    copy_text(exact, "k = v\n", 6u);
+    copy_text(exact + 60, "bad\n", 4u);
 
     unsigned char over[65];
     memset(over, '\n', sizeof(over));
-    memcpy(over, "k = v\n", 6u);
-    memcpy(over + 60, "bad\n", 4u);
+    copy_text(over, "k = v\n", 6u);
+    copy_text(over + 60, "bad\n", 4u);
 
     CHECK(write_limit_file(exact_path, exact, sizeof(exact)));
     CHECK(write_limit_file(over_path, over, sizeof(over)));
