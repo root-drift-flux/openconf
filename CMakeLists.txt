@@ -154,12 +154,15 @@ if(OPENCONF_BUILD_TESTS)
     openconf_enable_warnings(test_openconf_alloc)
     add_test(NAME openconf_alloc COMMAND test_openconf_alloc)
 
+    # The CLI test compiles the parser directly so that the out-of-memory hook
+    # is available. The hook is not installed.
     add_executable(test_openconf_cli tests/test_openconf_cli.c cli/openconf_cli.c
-        cli/openconf_display.c ${OPENCONF_PLATFORM_SOURCE}
+        cli/openconf_display.c ${OPENCONF_PLATFORM_SOURCE} openconf.c
     )
     target_compile_features(test_openconf_cli PRIVATE c_std_11)
-    target_include_directories(test_openconf_cli PRIVATE cli src)
-    target_link_libraries(test_openconf_cli PRIVATE openconf::openconf)
+    target_compile_definitions(test_openconf_cli PRIVATE OPENCONF_TESTING)
+    target_include_directories(test_openconf_cli PRIVATE cli src ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_openconf_cli PRIVATE openhash::openhash)
     openconf_enable_warnings(test_openconf_cli)
     add_test(NAME openconf_cli COMMAND test_openconf_cli ${CMAKE_CURRENT_BINARY_DIR})
 

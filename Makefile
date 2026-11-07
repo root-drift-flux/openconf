@@ -106,11 +106,13 @@ test_openconf_display: tests/test_openconf_display.c cli/openconf_display.c \
 
 test_openconf_cli: tests/test_openconf_cli.c cli/openconf_cli.c \
 	cli/openconf_cli.h cli/openconf_display.c src/platform.h \
-	src/platform_stdio.c src/platform_posix.c $(LIB_TARGET) $(OPENHASH_OBJ)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -I. -Icli -Isrc \
+	src/platform_stdio.c src/platform_posix.c openconf.c openconf_internal.h \
+	openconf.h $(OPENHASH_OBJ)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WERROR_FLAGS) -DOPENCONF_TESTING -I. -Icli \
+		-Isrc $(OPENHASH_CFLAGS) \
 		tests/test_openconf_cli.c cli/openconf_cli.c cli/openconf_display.c \
-		src/platform_stdio.c src/platform_posix.c \
-		$(LDFLAGS) $(LIB_LINK) $(LDLIBS) -o $@
+		src/platform_stdio.c src/platform_posix.c openconf.c \
+		$(OPENHASH_OBJ) $(LDFLAGS) $(LDLIBS) -o $@
 
 $(STRESS_TARGET): tests/stress_openconf.c openconf.h $(LIB_TARGET) \
 	$(OPENHASH_OBJ)
@@ -189,7 +191,7 @@ tidy:
 	$(CLANG_TIDY) -quiet tests/test_openconf_platform.c -- $(CPPFLAGS) \
 		$(CFLAGS) -I. -Isrc
 	$(CLANG_TIDY) -quiet tests/test_openconf_cli.c -- $(CPPFLAGS) \
-		$(CFLAGS) -I. -Icli -Isrc
+		$(CFLAGS) -DOPENCONF_TESTING $(OPENHASH_CFLAGS) -I. -Icli -Isrc
 	$(CLANG_TIDY) -quiet cli/openconf_display.c -- $(CPPFLAGS) $(CFLAGS) \
 		-I. -Icli
 	$(CLANG_TIDY) -quiet tests/test_openconf_display.c -- $(CPPFLAGS) \

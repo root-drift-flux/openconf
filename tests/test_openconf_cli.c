@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "openconf_cli.h"
+#include "openconf_internal.h"
 
 /*
  * CLI tests drive openconf_cli_main through in-memory input providers, so no
@@ -625,6 +626,47 @@ static void test_input_limit_with_real_files(const char *dir)
     remove(over_path);
 }
 
+/*
+ * A parse that runs out of memory is a resource failure, not a syntax error.
+ * It must exit 2 with the status text, and the files after it must still be
+ * checked. The first allocation made by openconf_parse fails once, through the
+ * test hook, which only the test build of the parser provides.
+ */
+static void test_parse_out_of_memory_exits_2(const char *dir)
+{
+    char oom_path[512];
+    char good_path[512];
+    char bad_path[512];
+    char expected[1200];
+    snprintf(oom_path, sizeof(oom_path), "%s/oom_first.ini", dir);
+    snprintf(good_path, sizeof(good_path), "%s/oom_valid.ini", dir);
+    snprintf(bad_path, sizeof(bad_path), "%s/oom_bad.ini", dir);
+
+    const unsigned char valid[] = "k = v\n";
+    const unsigned char bad[] = "bad\n";
+    CHECK(write_limit_file(oom_path, valid, sizeof(valid) - 1u));
+    CHECK(write_limit_file(good_path, valid, sizeof(valid) - 1u));
+    CHECK(write_limit_file(bad_path, bad, sizeof(bad) - 1u));
+
+    openconf_test_fail_allocation_after(0u);
+    char *argv_list[] = { "openconf-check", oom_path, good_path, bad_path,
+                          NULL };
+    char err[1200];
+    int status = run_real_cli(dir, 4, argv_list, OPENCONF_CLI_MAX_INPUT_BYTES,
+                              err, sizeof(err));
+    openconf_test_allow_all_allocations();
+
+    CHECK(status == 2);
+    snprintf(expected, sizeof(expected),
+             "%s: error: out of memory\n%s:1:4: error: missing '='\n", oom_path,
+             bad_path);
+    CHECK(strcmp(err, expected) == 0);
+
+    remove(oom_path);
+    remove(good_path);
+    remove(bad_path);
+}
+
 static void test_stdin(const char *dir)
 {
     fake_fs fs = {
@@ -704,6 +746,7 @@ int main(int argc, char **argv)
     test_display_names_are_escaped(dir);
     test_syntax_error_name_is_escaped(dir);
     test_input_limit_with_real_files(dir);
+    test_parse_out_of_memory_exits_2(dir);
     test_stdin(dir);
     test_allow_duplicates(dir);
 
