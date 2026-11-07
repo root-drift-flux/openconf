@@ -71,6 +71,19 @@ static const display_case display_cases[] = {
     { "\xe0\x80\x80", "\"\\xE0\\x80\\x80\"" },
     { "\xed\xa0\x80", "\"\\xED\\xA0\\x80\"" },
     { "\xf4\x90\x80\x80", "\"\\xF4\\x90\\x80\\x80\"" },
+
+    /*
+     * Edges of the valid ranges. Overlong forms of ESC, U+FFFF and U+07FF, and
+     * code points above U+10FFFF are escaped. The smallest and largest valid
+     * values in each range stay plain.
+     */
+    { "\xf0\x80\x80\x9b", "\"\\xF0\\x80\\x80\\x9B\"" },
+    { "\xf0\x8f\xbf\xbf", "\"\\xF0\\x8F\\xBF\\xBF\"" },
+    { "\xf0\x90\x80\x80", "\xf0\x90\x80\x80" },
+    { "\xf4\x8f\xbf\xbf", "\xf4\x8f\xbf\xbf" },
+    { "\xe0\x9f\xbf", "\"\\xE0\\x9F\\xBF\"" },
+    { "\xe0\xa0\x80", "\xe0\xa0\x80" },
+    { "\xed\x9f\xbf", "\xed\x9f\xbf" },
     { "tab\there\xff", "\"tab\\there\\xFF\"" },
 };
 
