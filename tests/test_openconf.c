@@ -618,10 +618,16 @@ static void test_hex_escapes_all_values_and_cases(void)
     for (unsigned int v = 1u; v <= 255u; v++) {
         for (unsigned int mask = 0u; mask < 4u; mask++) {
             char text[] = "k = \"\\xHH\"\n";
-            text[7] =
-                (mask & 2u) != 0u ? digits_upper[v >> 4] : digits_lower[v >> 4];
-            text[8] = (mask & 1u) != 0u ? digits_upper[v & 15u]
-                                        : digits_lower[v & 15u];
+            if ((mask & 2u) != 0u) {
+                text[7] = digits_upper[v >> 4];
+            } else {
+                text[7] = digits_lower[v >> 4];
+            }
+            if ((mask & 1u) != 0u) {
+                text[8] = digits_upper[v & 15u];
+            } else {
+                text[8] = digits_lower[v & 15u];
+            }
             openconf_document *doc = NULL;
             parse_ok(text, strlen(text), &doc);
             const char *value = NULL;
