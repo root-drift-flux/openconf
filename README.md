@@ -6,7 +6,7 @@ reports the first syntax error with an exact line and column. The project also
 ships `openconf-check`, a command line validator.
 
 Lookups use an index built with [openhash](https://github.com/root-drift-flux/openhash)
-v1.0.0.
+v1.1.0.
 
 ## Quick start
 
@@ -133,8 +133,10 @@ ctest --test-dir build --output-on-failure
 
 openhash is resolved in this order:
 
-1. An installed openhash 1.0 CMake package.
-2. A FetchContent download of openhash `v1.0.0` when
+1. An installed openhash 1.1 CMake package. An installed openhash older than 1.1
+   stops the configure step with an error, and is not used.
+2. A FetchContent download of openhash `v1.1.0` (commit
+   `5dabf56b334e9f6a5704057813d826f7d6095121`) when
    `OPENCONF_FETCH_OPENHASH=ON` (the default). Set
    `OPENCONF_OPENHASH_SOURCE_DIR` or `FETCHCONTENT_SOURCE_DIR_OPENHASH` to use a
    local checkout instead.

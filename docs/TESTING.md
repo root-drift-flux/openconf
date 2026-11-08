@@ -72,7 +72,7 @@ scratch files are never written to a system temporary directory.
 | `OPENCONF_BUILD_BENCHMARKS` | OFF | Benchmark runner. |
 | `OPENCONF_BUILD_FUZZER` | OFF | libFuzzer harness. Requires Clang. |
 | `OPENCONF_WARNINGS_AS_ERRORS` | OFF | Adds `-Werror` (or `/WX` on MSVC). |
-| `OPENCONF_FETCH_OPENHASH` | ON | Download openhash v1.0.0 when no installed package is found. |
+| `OPENCONF_FETCH_OPENHASH` | ON | Download openhash v1.1.0 when no installed openhash 1.1 package is found. |
 | `OPENCONF_OPENHASH_SOURCE_DIR` | empty | Use a local openhash checkout for the source-based test hooks. |
 
 The openhash source is needed by the allocation test and the fuzzer. Those

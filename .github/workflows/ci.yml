@@ -93,7 +93,7 @@ jobs:
         with:
           persist-credentials: false
           repository: root-drift-flux/openhash
-          ref: fddfa3a04c33891d45643cead7e3e0e50de953c7 # v1.0.0
+          ref: 5dabf56b334e9f6a5704057813d826f7d6095121 # v1.1.0
           path: openhash
       - name: Install tools
         run: |
@@ -119,7 +119,7 @@ jobs:
         with:
           persist-credentials: false
           repository: root-drift-flux/openhash
-          ref: fddfa3a04c33891d45643cead7e3e0e50de953c7 # v1.0.0
+          ref: 5dabf56b334e9f6a5704057813d826f7d6095121 # v1.1.0
           path: openhash
       - name: Run bounded fuzzing on a copy of the committed corpus
         run: make fuzz OPENHASH_DIR=openhash FUZZ_CC=clang FUZZ_TIME=5
@@ -134,7 +134,7 @@ jobs:
         with:
           persist-credentials: false
           repository: root-drift-flux/openhash
-          ref: fddfa3a04c33891d45643cead7e3e0e50de953c7 # v1.0.0
+          ref: 5dabf56b334e9f6a5704057813d826f7d6095121 # v1.1.0
           path: openhash
       - name: Install openhash
         run: |
