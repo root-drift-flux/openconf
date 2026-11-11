@@ -694,6 +694,32 @@ static void test_lookup_key_stack_boundary(void)
     check_key_length_at(100u, 155u); /* lookup form 257 bytes */
 }
 
+/*
+ * Each defined error code has a description of its own, and an unknown code
+ * gets one that no defined code uses. The wording is not part of the
+ * interface, so the check is presence and distinctness, not exact text.
+ */
+static void test_error_code_strings_are_distinct(void)
+{
+    static const openconf_error_code codes[] = {
+        OC_ERROR_NONE,          OC_ERROR_INVALID_BYTE,   OC_ERROR_LINE_ENDING,
+        OC_ERROR_SECTION_NAME,  OC_ERROR_MISSING_EQUALS, OC_ERROR_INVALID_KEY,
+        OC_ERROR_INVALID_VALUE, OC_ERROR_INVALID_ESCAPE, OC_ERROR_DUPLICATE_KEY
+    };
+    const size_t count = sizeof(codes) / sizeof(codes[0]);
+    const char *unknown =
+        openconf_error_code_string((openconf_error_code)invalid_enum_value);
+    CHECK(unknown != NULL && unknown[0] != '\0');
+    for (size_t i = 0; i < count; i++) {
+        const char *text = openconf_error_code_string(codes[i]);
+        CHECK(text != NULL && text[0] != '\0');
+        CHECK(text != NULL && unknown != NULL && strcmp(text, unknown) != 0);
+        for (size_t j = 0; j < i; j++) {
+            CHECK(strcmp(text, openconf_error_code_string(codes[j])) != 0);
+        }
+    }
+}
+
 int main(void)
 {
     invalid_enum_value = 99;
@@ -707,6 +733,7 @@ int main(void)
     test_foreach_and_lookup_lifetime();
     test_public_argument_handling();
     test_status_strings();
+    test_error_code_strings_are_distinct();
     test_success_clears_error();
     test_dotted_names_stay_distinct();
     test_hex_escapes_all_values_and_cases();
