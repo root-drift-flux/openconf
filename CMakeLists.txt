@@ -195,9 +195,8 @@ if(OPENCONF_BUILD_TESTS)
     add_test(NAME openconf_platform COMMAND test_openconf_platform ${CMAKE_CURRENT_BINARY_DIR})
 
     # Runs the built executable itself, on every operating system, with the
-    # fixtures. The CRLF input is written here so its bytes are exact.
-    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/crlf_stdin.ini
-        "[server]\r\nhost = example.test\r\nport = 8080\r\n")
+    # fixtures. tests/fixtures/crlf.ini is stored with -text in .gitattributes,
+    # so its CRLF bytes are the same in every checkout.
     set(openconf_check_script ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_exit_check.cmake)
     add_test(NAME openconf_check_valid_fixture COMMAND ${CMAKE_COMMAND}
         -DCHECK_BIN=$<TARGET_FILE:openconf-check>
@@ -215,7 +214,7 @@ if(OPENCONF_BUILD_TESTS)
     add_test(NAME openconf_check_stdin_crlf COMMAND ${CMAKE_COMMAND}
         -DCHECK_BIN=$<TARGET_FILE:openconf-check>
         -DCHECK_ARG=-
-        -DINPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/crlf_stdin.ini
+        -DINPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/crlf.ini
         -DEXPECT_EXIT=0 -P ${openconf_check_script})
 
     if(UNIX)
