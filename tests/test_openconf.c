@@ -720,6 +720,33 @@ static void test_error_code_strings_are_distinct(void)
     }
 }
 
+/*
+ * A caller may pass no error struct. A failing parse must still return its
+ * status and store NULL in the document, without writing through the missing
+ * error pointer. Each case below reaches a different error helper.
+ */
+static void test_failures_without_error_struct(void)
+{
+    static const struct {
+        const char *text;
+        size_t size;
+        openconf_status status;
+    } cases[] = {
+        { "k = a\x01", 6u, OC_SYNTAX_ERROR },
+        { "k\n", 2u, OC_SYNTAX_ERROR },
+        { "k = 1\nk = 2\n", 12u, OC_DUPLICATE_KEY },
+    };
+    const size_t count = sizeof(cases) / sizeof(cases[0]);
+    for (size_t i = 0; i < count; i++) {
+        openconf_document *doc =
+            (openconf_document *)&sentinel_document_storage;
+        openconf_status status =
+            openconf_parse(cases[i].text, cases[i].size, NULL, &doc, NULL);
+        CHECK(status == cases[i].status);
+        CHECK(doc == NULL);
+    }
+}
+
 int main(void)
 {
     invalid_enum_value = 99;
@@ -734,6 +761,7 @@ int main(void)
     test_public_argument_handling();
     test_status_strings();
     test_error_code_strings_are_distinct();
+    test_failures_without_error_struct();
     test_success_clears_error();
     test_dotted_names_stay_distinct();
     test_hex_escapes_all_values_and_cases();
