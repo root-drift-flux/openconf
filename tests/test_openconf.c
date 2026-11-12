@@ -714,6 +714,9 @@ static void test_error_code_strings_are_distinct(void)
         const char *text = openconf_error_code_string(codes[i]);
         CHECK(text != NULL && text[0] != '\0');
         CHECK(text != NULL && unknown != NULL && strcmp(text, unknown) != 0);
+        if (text == NULL) {
+            continue;
+        }
         for (size_t j = 0; j < i; j++) {
             CHECK(strcmp(text, openconf_error_code_string(codes[j])) != 0);
         }
