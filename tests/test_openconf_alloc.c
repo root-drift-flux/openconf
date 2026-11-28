@@ -39,9 +39,9 @@ static const char sweep_text[] = "top = 1\n"
 
 static const char last_wins_text[] = "a=1\nb=2\na=3\n[s]\na=4\n";
 
-typedef enum { SWEEP_OPENCONF, SWEEP_OPENHASH } sweep_layer;
+enum sweep_layer { SWEEP_OPENCONF, SWEEP_OPENHASH };
 
-static void arm(sweep_layer layer, size_t allowed)
+static void arm(enum sweep_layer layer, size_t allowed)
 {
     if (layer == SWEEP_OPENCONF) {
         hm_test_allow_all_allocations();
@@ -58,7 +58,7 @@ static void disarm(void)
     hm_test_allow_all_allocations();
 }
 
-static size_t sweep_parse(sweep_layer layer, const char *text, size_t size,
+static size_t sweep_parse(enum sweep_layer layer, const char *text, size_t size,
                           const struct openconf_options *options,
                           size_t expected_entries)
 {

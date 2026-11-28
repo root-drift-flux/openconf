@@ -23,23 +23,23 @@
 #define OPENCONF_BENCH_STRINGIFY_IMPL(value) #value
 #define OPENCONF_BENCH_STRINGIFY(value) OPENCONF_BENCH_STRINGIFY_IMPL(value)
 
-typedef struct {
+struct bench_result {
     double seconds;
     unsigned long long operations;
     unsigned long long bytes;
     unsigned long long checksum;
-} bench_result;
+};
 
-typedef struct {
+struct benchmark {
     const char *name;
-    bench_result (*run)(void);
-} benchmark;
+    struct bench_result (*run)(void);
+};
 
-typedef struct {
+struct text_buffer {
     char *data;
     size_t length;
     size_t capacity;
-} text_buffer;
+};
 
 static void fail(const char *message)
 {
@@ -65,7 +65,7 @@ static double now_seconds(void)
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
-static void text_append(text_buffer *buffer, const char *text, size_t count)
+static void text_append(struct text_buffer *buffer, const char *text, size_t count)
 {
     size_t needed = buffer->length + count + 1u;
     if (needed > buffer->capacity) {
@@ -85,7 +85,7 @@ static void text_append(text_buffer *buffer, const char *text, size_t count)
     buffer->data[buffer->length] = '\0';
 }
 
-static void text_puts(text_buffer *buffer, const char *text)
+static void text_puts(struct text_buffer *buffer, const char *text)
 {
     text_append(buffer, text, strlen(text));
 }
@@ -95,9 +95,9 @@ static void text_puts(text_buffer *buffer, const char *text)
  * keys. With duplicates set, each key is written first with a placeholder
  * value and then with its final value inside the same section.
  */
-static text_buffer build_document(size_t entries, int duplicates)
+static struct text_buffer build_document(size_t entries, int duplicates)
 {
-    text_buffer buffer = { NULL, 0, 0 };
+    struct text_buffer buffer = { NULL, 0, 0 };
     for (size_t start = 0; start < entries; start += ENTRIES_PER_SECTION) {
         size_t end = start + ENTRIES_PER_SECTION;
         if (end > entries) {
@@ -125,10 +125,10 @@ static text_buffer build_document(size_t entries, int duplicates)
     return buffer;
 }
 
-static bench_result parse_benchmark(size_t entries, int duplicates,
+static struct bench_result parse_benchmark(size_t entries, int duplicates,
                                     unsigned repetitions)
 {
-    text_buffer text = build_document(entries, duplicates);
+    struct text_buffer text = build_document(entries, duplicates);
     struct openconf_options options;
     options.duplicate_policy =
         duplicates ? OPENCONF_DUPLICATES_LAST_WINS : OPENCONF_DUPLICATES_ERROR;
@@ -148,44 +148,44 @@ static bench_result parse_benchmark(size_t entries, int duplicates,
     double elapsed = now_seconds() - start;
 
     free(text.data);
-    bench_result result = { elapsed, repetitions,
+    struct bench_result result = { elapsed, repetitions,
                             (unsigned long long)text.length * repetitions,
                             checksum };
     return result;
 }
 
-static bench_result bench_parse_small(void)
+static struct bench_result bench_parse_small(void)
 {
     return parse_benchmark(SMALL_ENTRIES, 0, 20000u);
 }
 
-static bench_result bench_parse_medium(void)
+static struct bench_result bench_parse_medium(void)
 {
     return parse_benchmark(MEDIUM_ENTRIES, 0, 200u);
 }
 
-static bench_result bench_parse_large(void)
+static struct bench_result bench_parse_large(void)
 {
     return parse_benchmark(LARGE_ENTRIES, 0, 3u);
 }
 
-static bench_result bench_parse_medium_last_wins(void)
+static struct bench_result bench_parse_medium_last_wins(void)
 {
     return parse_benchmark(MEDIUM_ENTRIES, 1, 200u);
 }
 
 /* Prepared section and key names for lookups over the large document. */
-typedef struct {
+struct lookup_fixture {
     char (*sections)[24];
     char (*keys)[32];
     char (*missing_keys)[32];
-    text_buffer text;
+    struct text_buffer text;
     struct openconf_document *doc;
-} lookup_fixture;
+};
 
-static lookup_fixture make_lookup_fixture(void)
+static struct lookup_fixture make_lookup_fixture(void)
 {
-    lookup_fixture fixture;
+    struct lookup_fixture fixture;
     fixture.sections = xmalloc(LARGE_ENTRIES * sizeof(*fixture.sections));
     fixture.keys = xmalloc(LARGE_ENTRIES * sizeof(*fixture.keys));
     fixture.missing_keys =
@@ -208,7 +208,7 @@ static lookup_fixture make_lookup_fixture(void)
     return fixture;
 }
 
-static void destroy_lookup_fixture(lookup_fixture *fixture)
+static void destroy_lookup_fixture(struct lookup_fixture *fixture)
 {
     openconf_destroy(fixture->doc);
     free(fixture->text.data);
@@ -217,9 +217,9 @@ static void destroy_lookup_fixture(lookup_fixture *fixture)
     free(fixture->missing_keys);
 }
 
-static bench_result bench_lookup_hit_large(void)
+static struct bench_result bench_lookup_hit_large(void)
 {
-    lookup_fixture fixture = make_lookup_fixture();
+    struct lookup_fixture fixture = make_lookup_fixture();
     unsigned long long checksum = 0;
 
     double start = now_seconds();
@@ -234,13 +234,13 @@ static bench_result bench_lookup_hit_large(void)
     double elapsed = now_seconds() - start;
 
     destroy_lookup_fixture(&fixture);
-    bench_result result = { elapsed, LARGE_ENTRIES, 0, checksum };
+    struct bench_result result = { elapsed, LARGE_ENTRIES, 0, checksum };
     return result;
 }
 
-static bench_result bench_lookup_miss_large(void)
+static struct bench_result bench_lookup_miss_large(void)
 {
-    lookup_fixture fixture = make_lookup_fixture();
+    struct lookup_fixture fixture = make_lookup_fixture();
     unsigned long long checksum = 0;
 
     double start = now_seconds();
@@ -255,7 +255,7 @@ static bench_result bench_lookup_miss_large(void)
     double elapsed = now_seconds() - start;
 
     destroy_lookup_fixture(&fixture);
-    bench_result result = { elapsed, LARGE_ENTRIES, 0, checksum };
+    struct bench_result result = { elapsed, LARGE_ENTRIES, 0, checksum };
     return result;
 }
 
@@ -309,7 +309,7 @@ int main(int argc, char **argv)
         runs = (int)value;
     }
 
-    static const benchmark benchmarks[] = {
+    static const struct benchmark benchmarks[] = {
         { "parse_small_10", bench_parse_small },
         { "parse_medium_1000", bench_parse_medium },
         { "parse_large_100000", bench_parse_large },
@@ -326,7 +326,7 @@ int main(int argc, char **argv)
 
     for (size_t b = 0; b < sizeof(benchmarks) / sizeof(benchmarks[0]); b++) {
         double times[MAX_RUNS];
-        bench_result last = { 0.0, 0, 0, 0 };
+        struct bench_result last = { 0.0, 0, 0, 0 };
         for (int run = 0; run < runs; run++) {
             last = benchmarks[b].run();
             times[run] = last.seconds;

@@ -74,27 +74,27 @@ static void *oc_test_malloc(size_t size)
 
 #define OC_FREE(ptr) free(ptr)
 
-typedef struct {
+struct oc_entry {
     char *section;
     char *key;
     char *value;
     size_t line;
-} oc_entry;
+};
 
 struct openconf_document {
-    oc_entry *entries;
+    struct oc_entry *entries;
     size_t count;
     size_t capacity;
     hashmap *index;
 };
 
-typedef struct {
+struct oc_parser {
     const char *data;
     size_t size;
     struct openconf_document *document;
     enum openconf_duplicate_policy duplicate_policy;
     struct openconf_error *error;
-} oc_parser;
+};
 
 static size_t oc_entry_limit(void)
 {
@@ -240,7 +240,7 @@ static void free_lookup_key(char *lookup, int allocated)
     }
 }
 
-static enum openconf_status parse_value(oc_parser *parser, size_t line_start,
+static enum openconf_status parse_value(struct oc_parser *parser, size_t line_start,
                                    size_t line_end, size_t line_number,
                                    size_t value_start, char **out_value)
 {
@@ -441,17 +441,17 @@ static enum openconf_status ensure_entry_capacity(struct openconf_document *docu
         }
         new_capacity = document->capacity * 2u;
     }
-    if (new_capacity > SIZE_MAX / sizeof(oc_entry)) {
+    if (new_capacity > SIZE_MAX / sizeof(struct oc_entry)) {
         return OC_OUT_OF_MEMORY;
     }
 
-    oc_entry *new_entries = OC_MALLOC(new_capacity * sizeof(oc_entry));
+    struct oc_entry *new_entries = OC_MALLOC(new_capacity * sizeof(struct oc_entry));
     if (new_entries == NULL) {
         return OC_OUT_OF_MEMORY;
     }
     if (document->count > 0) {
         memcpy(new_entries, document->entries,
-               document->count * sizeof(oc_entry));
+               document->count * sizeof(struct oc_entry));
     }
     OC_FREE(document->entries);
     document->entries = new_entries;
@@ -459,7 +459,7 @@ static enum openconf_status ensure_entry_capacity(struct openconf_document *docu
     return OC_OK;
 }
 
-static enum openconf_status parse_entry(oc_parser *parser, size_t line_start,
+static enum openconf_status parse_entry(struct oc_parser *parser, size_t line_start,
                                    size_t line_end, size_t line_number,
                                    const char *section, size_t section_len,
                                    size_t key_offset, size_t key_len,
@@ -580,7 +580,7 @@ static enum openconf_status parse_entry(oc_parser *parser, size_t line_start,
         return OC_OUT_OF_MEMORY;
     }
 
-    oc_entry *entry = &document->entries[document->count];
+    struct oc_entry *entry = &document->entries[document->count];
     entry->section = section_copy;
     entry->key = key_copy;
     entry->value = value;
@@ -590,7 +590,7 @@ static enum openconf_status parse_entry(oc_parser *parser, size_t line_start,
     return OC_OK;
 }
 
-static enum openconf_status parse_line(oc_parser *parser, size_t line_start,
+static enum openconf_status parse_line(struct oc_parser *parser, size_t line_start,
                                   size_t line_end, size_t line_number,
                                   const char **section, size_t *section_len)
 {
@@ -740,7 +740,7 @@ enum openconf_status openconf_parse(const char *data, size_t size,
         return OC_OUT_OF_MEMORY;
     }
 
-    oc_parser parser;
+    struct oc_parser parser;
     parser.data = data;
     parser.size = size;
     parser.document = document;

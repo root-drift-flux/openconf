@@ -13,13 +13,13 @@
 extern "C" {
 #endif
 
-typedef enum {
+enum openconf_platform_status {
     OPENCONF_PLATFORM_OK = 0,
     OPENCONF_PLATFORM_IO_ERROR,
     OPENCONF_PLATFORM_OUT_OF_MEMORY,
     OPENCONF_PLATFORM_INVALID_ARGUMENT,
     OPENCONF_PLATFORM_TOO_LARGE
-} openconf_platform_status;
+};
 
 /*
  * Reads the entire file at path as raw bytes in binary mode.
@@ -35,7 +35,7 @@ typedef enum {
  * OPENCONF_PLATFORM_TOO_LARGE with the message "input too large" and no data.
  * out_data, out_size, and path must not be NULL.
  */
-openconf_platform_status
+enum openconf_platform_status
 openconf_platform_read_file(const char *path, size_t max_bytes,
                             unsigned char **out_data, size_t *out_size,
                             char *error, size_t error_size);
@@ -46,7 +46,7 @@ openconf_platform_read_file(const char *path, size_t max_bytes,
  * allocated byte array and its length. The caller frees the buffer with
  * openconf_platform_free. Standard input must be readable.
  */
-openconf_platform_status
+enum openconf_platform_status
 openconf_platform_read_stdin(size_t max_bytes, unsigned char **out_data,
                              size_t *out_size, char *error, size_t error_size);
 

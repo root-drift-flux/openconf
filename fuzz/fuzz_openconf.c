@@ -23,15 +23,15 @@
         }                                                                   \
     } while (0)
 
-typedef struct {
+struct visit_state {
     const struct openconf_document *document;
     size_t visited;
-} visit_state;
+};
 
 static void visit_entry(const char *section, const char *key, const char *value,
                         void *context)
 {
-    visit_state *state = context;
+    struct visit_state *state = context;
     const char *found = NULL;
     FUZZ_CHECK(section != NULL && key != NULL && value != NULL);
     FUZZ_CHECK(key[0] != '\0');
@@ -47,7 +47,7 @@ static void visit_entry(const char *section, const char *key, const char *value,
 static void check_success(const struct openconf_document *document, size_t count)
 {
     FUZZ_CHECK(openconf_entry_count(document) == count);
-    visit_state state;
+    struct visit_state state;
     state.document = document;
     state.visited = 0;
     FUZZ_CHECK(openconf_foreach(document, visit_entry, &state) == OC_OK);

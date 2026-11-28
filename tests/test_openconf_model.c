@@ -32,13 +32,13 @@ static const char *section_names[SECTION_COUNT] = { "", "alpha", "beta.1",
 static const char *key_names[KEY_COUNT] = { "k",   "key", "K",  "a.b",
                                             "c-d", "e_f", "g9", "h" };
 
-typedef struct {
+struct model_cell {
     int present;
     size_t length;
     unsigned char bytes[VALUE_MAX];
-} model_cell;
+};
 
-static model_cell model[SECTION_COUNT][KEY_COUNT];
+static struct model_cell model[SECTION_COUNT][KEY_COUNT];
 static uint32_t current_seed;
 
 #define REQUIRE(condition)                                                     \
@@ -51,11 +51,11 @@ static uint32_t current_seed;
         }                                                                      \
     } while (0)
 
-typedef struct {
+struct buffer {
     char *data;
     size_t length;
     size_t capacity;
-} buffer;
+};
 
 static uint32_t next_random(uint32_t *state)
 {
@@ -67,7 +67,7 @@ static uint32_t next_random(uint32_t *state)
     return x;
 }
 
-static void buffer_reserve(buffer *b, size_t extra)
+static void buffer_reserve(struct buffer *b, size_t extra)
 {
     if (extra > SIZE_MAX - b->length - 1u) {
         abort();
@@ -89,7 +89,7 @@ static void buffer_reserve(buffer *b, size_t extra)
     b->capacity = capacity;
 }
 
-static void buffer_append(buffer *b, const void *src, size_t count)
+static void buffer_append(struct buffer *b, const void *src, size_t count)
 {
     buffer_reserve(b, count);
     if (count > 0) {
@@ -98,12 +98,12 @@ static void buffer_append(buffer *b, const void *src, size_t count)
     b->length += count;
 }
 
-static void buffer_text(buffer *b, const char *text)
+static void buffer_text(struct buffer *b, const char *text)
 {
     buffer_append(b, text, strlen(text));
 }
 
-static void buffer_byte(buffer *b, unsigned char byte)
+static void buffer_byte(struct buffer *b, unsigned char byte)
 {
     buffer_append(b, &byte, 1u);
 }
@@ -166,7 +166,7 @@ static int unquoted_legal(const unsigned char *value, size_t length)
     return 1;
 }
 
-static void emit_quoted(buffer *b, const unsigned char *value, size_t length)
+static void emit_quoted(struct buffer *b, const unsigned char *value, size_t length)
 {
     buffer_byte(b, '"');
     for (size_t i = 0; i < length; i++) {
@@ -201,7 +201,7 @@ static void emit_quoted(buffer *b, const unsigned char *value, size_t length)
     buffer_byte(b, '"');
 }
 
-static void emit_separator(buffer *b, uint32_t *rng)
+static void emit_separator(struct buffer *b, uint32_t *rng)
 {
     switch (next_random(rng) % 4u) {
     case 0:
@@ -218,7 +218,7 @@ static void emit_separator(buffer *b, uint32_t *rng)
     }
 }
 
-static void emit_eol(buffer *b, int crlf)
+static void emit_eol(struct buffer *b, int crlf)
 {
     if (crlf) {
         buffer_text(b, "\r\n");
@@ -233,7 +233,7 @@ static void emit_eol(buffer *b, int crlf)
  * is 1 duplicates appear and the model keeps the last written value.
  */
 static void generate_document(uint32_t *rng, int allow_duplicates, int crlf,
-                              buffer *out)
+                              struct buffer *out)
 {
     int order[SECTION_COUNT];
     for (int i = 0; i < SECTION_COUNT; i++) {
@@ -333,10 +333,10 @@ static void verify_document(const struct openconf_document *doc)
     }
 }
 
-typedef struct {
+struct foreach_state {
     int seen[SECTION_COUNT][KEY_COUNT];
     size_t visited;
-} foreach_state;
+};
 
 static int section_index(const char *section)
 {
@@ -361,7 +361,7 @@ static int key_index(const char *key)
 static void visit_entry(const char *section, const char *key, const char *value,
                         void *context)
 {
-    foreach_state *state = context;
+    struct foreach_state *state = context;
     int s = section_index(section);
     int k = key_index(key);
     REQUIRE(s >= 0 && k >= 0);
@@ -375,7 +375,7 @@ static void visit_entry(const char *section, const char *key, const char *value,
 
 static void verify_foreach(const struct openconf_document *doc)
 {
-    foreach_state state;
+    struct foreach_state state;
     memset(&state, 0, sizeof(state));
     REQUIRE(openconf_foreach(doc, visit_entry, &state) == OC_OK);
     REQUIRE(state.visited == model_count());
@@ -384,7 +384,7 @@ static void verify_foreach(const struct openconf_document *doc)
 static void run_valid_documents(uint32_t seed)
 {
     uint32_t rng = seed;
-    buffer text = { NULL, 0, 0 };
+    struct buffer text = { NULL, 0, 0 };
 
     for (int doc_index = 0; doc_index < DOCS_PER_SEED; doc_index++) {
         int allow_duplicates = doc_index % 2;
@@ -412,8 +412,8 @@ static void run_valid_documents(uint32_t seed)
 static void run_mutated_documents(uint32_t seed)
 {
     uint32_t rng = seed ^ UINT32_C(0xA5A5A5A5);
-    buffer base = { NULL, 0, 0 };
-    buffer text = { NULL, 0, 0 };
+    struct buffer base = { NULL, 0, 0 };
+    struct buffer text = { NULL, 0, 0 };
     static const unsigned char insert_bytes[] = { 0x00u, 0x7Fu, 0x01u, 0x1Fu,
                                                   0x0Du };
 

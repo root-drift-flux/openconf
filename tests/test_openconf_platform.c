@@ -71,7 +71,7 @@ static void check_sized_file(const char *dir, size_t size)
     unsigned char *data = NULL;
     size_t read_size = 0;
     char error[160] = "";
-    openconf_platform_status status = openconf_platform_read_file(
+    enum openconf_platform_status status = openconf_platform_read_file(
         path, TEST_LIMIT, &data, &read_size, error, sizeof(error));
     CHECK(status == OPENCONF_PLATFORM_OK);
     CHECK(read_size == size);
@@ -100,7 +100,7 @@ static void check_crlf_and_eof_marker(const char *dir)
     unsigned char *data = NULL;
     size_t read_size = 0;
     char error[160] = "";
-    openconf_platform_status status = openconf_platform_read_file(
+    enum openconf_platform_status status = openconf_platform_read_file(
         path, TEST_LIMIT, &data, &read_size, error, sizeof(error));
     CHECK(status == OPENCONF_PLATFORM_OK);
     CHECK(read_size == size);
@@ -118,7 +118,7 @@ static void check_missing_file(const char *dir)
     unsigned char *data = NULL;
     size_t size = 0;
     char error[160] = "";
-    openconf_platform_status status = openconf_platform_read_file(
+    enum openconf_platform_status status = openconf_platform_read_file(
         path, TEST_LIMIT, &data, &size, error, sizeof(error));
     CHECK(status == OPENCONF_PLATFORM_IO_ERROR);
     CHECK(error[0] != '\0');
@@ -134,7 +134,7 @@ static void check_directory_input(const char *dir)
     unsigned char *data = NULL;
     size_t size = 0;
     char error[160] = "";
-    openconf_platform_status status = openconf_platform_read_file(
+    enum openconf_platform_status status = openconf_platform_read_file(
         dir, TEST_LIMIT, &data, &size, error, sizeof(error));
     CHECK(status == OPENCONF_PLATFORM_IO_ERROR);
     CHECK(error[0] != '\0');
@@ -200,7 +200,7 @@ static void check_input_limit(const char *dir)
     unsigned char *data = NULL;
     size_t size = 0;
     char error[160] = "";
-    openconf_platform_status status;
+    enum openconf_platform_status status;
 
     for (size_t i = 0; i < sizeof(bytes); i++) {
         bytes[i] = pattern_byte(i);

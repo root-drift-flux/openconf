@@ -27,20 +27,20 @@ static int failures;
         }                                                              \
     } while (0)
 
-typedef struct {
+struct fake_file {
     const char *name;
     const char *data;
     size_t size;
-} fake_file;
+};
 
-typedef struct {
-    const fake_file *files;
+struct fake_fs {
+    const struct fake_file *files;
     size_t file_count;
     int stdin_fails;
     const char *stdin_data;
     size_t stdin_size;
     size_t buffers_freed;
-} fake_fs;
+};
 
 #define FILE_ENTRY(name, literal) { name, literal, sizeof(literal) - 1u }
 
@@ -63,13 +63,13 @@ static void set_message(char *error, size_t error_size, const char *text)
     }
 }
 
-static openconf_platform_status fake_read_file(void *context, const char *path,
+static enum openconf_platform_status fake_read_file(void *context, const char *path,
                                                size_t max_bytes,
                                                unsigned char **out_data,
                                                size_t *out_size, char *error,
                                                size_t error_size)
 {
-    fake_fs *fs = context;
+    struct fake_fs *fs = context;
     (void)max_bytes;
     for (size_t i = 0; i < fs->file_count; i++) {
         if (strcmp(fs->files[i].name, path) == 0) {
@@ -82,12 +82,12 @@ static openconf_platform_status fake_read_file(void *context, const char *path,
     return OPENCONF_PLATFORM_IO_ERROR;
 }
 
-static openconf_platform_status fake_read_stdin(void *context, size_t max_bytes,
+static enum openconf_platform_status fake_read_stdin(void *context, size_t max_bytes,
                                                 unsigned char **out_data,
                                                 size_t *out_size, char *error,
                                                 size_t error_size)
 {
-    fake_fs *fs = context;
+    struct fake_fs *fs = context;
     (void)max_bytes;
     if (fs->stdin_fails) {
         set_message(error, error_size, "stdin unavailable");
@@ -100,7 +100,7 @@ static openconf_platform_status fake_read_stdin(void *context, size_t max_bytes,
 
 static void fake_free_buffer(void *context, void *buffer)
 {
-    fake_fs *fs = context;
+    struct fake_fs *fs = context;
     fs->buffers_freed++;
     free(buffer);
 }
@@ -143,7 +143,7 @@ static void read_scratch(FILE *stream, char *buffer, size_t size)
 }
 
 /* Runs the CLI and captures its streams. Returns the exit status. */
-static int run_cli(fake_fs *fs, const char *dir, int argc, char **argv,
+static int run_cli(struct fake_fs *fs, const char *dir, int argc, char **argv,
                    char *out, size_t out_size, char *err, size_t err_size)
 {
     FILE *out_stream = open_scratch(dir, "openconf_cli_out.tmp", "w+b");
@@ -151,7 +151,7 @@ static int run_cli(fake_fs *fs, const char *dir, int argc, char **argv,
     CHECK(out_stream != NULL);
     CHECK(err_stream != NULL);
 
-    openconf_cli_io io;
+    struct openconf_cli_io io;
     io.context = fs;
     io.read_file = fake_read_file;
     io.read_stdin = fake_read_stdin;
@@ -178,7 +178,7 @@ static int run_cli(fake_fs *fs, const char *dir, int argc, char **argv,
     return status;
 }
 
-static const fake_file files[] = {
+static const struct fake_file files[] = {
     FILE_ENTRY("good.ini", "[s]\nk = \"v\"\n"),
     FILE_ENTRY("good2.ini", "a=1\nb=2\n"),
     FILE_ENTRY("bad_key.ini", "=x\n"),
@@ -191,7 +191,7 @@ static const fake_file files[] = {
 
 static void test_argument_errors(const char *dir)
 {
-    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
     char out[1024];
     char err[1024];
 
@@ -216,7 +216,7 @@ static void test_argument_errors(const char *dir)
 
 static void test_help_and_version(const char *dir)
 {
-    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
     char out[2048];
     char err[1024];
 
@@ -245,7 +245,7 @@ static void test_help_and_version(const char *dir)
 
 static void test_files_and_exit_codes(const char *dir)
 {
-    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
     char out[1024];
     char err[1024];
 
@@ -284,7 +284,7 @@ static void test_files_and_exit_codes(const char *dir)
 
 static void test_missing_file_and_io_precedence(const char *dir)
 {
-    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
     char out[1024];
     char err[1024];
 
@@ -310,7 +310,7 @@ static void test_missing_file_and_io_precedence(const char *dir)
  */
 static void test_error_order_both_ways(const char *dir)
 {
-    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
     char out[1024];
     char err[1024];
 
@@ -360,8 +360,8 @@ static void test_write_failures_exit_2(const char *dir)
         return;
     }
 
-    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
-    openconf_cli_io io;
+    struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    struct openconf_cli_io io;
     io.context = &fs;
     io.read_file = fake_read_file;
     io.read_stdin = fake_read_stdin;
@@ -392,7 +392,7 @@ static void test_write_failures_exit_2(const char *dir)
  * Fails for "bad.ini" with a message and for every other path with no message
  * at all. A reader that sets nothing must not inherit the previous message.
  */
-static openconf_platform_status
+static enum openconf_platform_status
 fake_read_bad_or_silent(void *context, const char *path, size_t max_bytes,
                         unsigned char **out_data, size_t *out_size, char *error,
                         size_t error_size)
@@ -411,7 +411,7 @@ fake_read_bad_or_silent(void *context, const char *path, size_t max_bytes,
  */
 static void test_read_error_is_per_input(const char *dir)
 {
-    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
     FILE *out_stream = open_scratch(dir, "openconf_cli_out.tmp", "w+b");
     FILE *err_stream = open_scratch(dir, "openconf_cli_err.tmp", "w+b");
     CHECK(out_stream != NULL);
@@ -426,7 +426,7 @@ static void test_read_error_is_per_input(const char *dir)
         return;
     }
 
-    openconf_cli_io io;
+    struct openconf_cli_io io;
     io.context = &fs;
     io.read_file = fake_read_bad_or_silent;
     io.read_stdin = fake_read_stdin;
@@ -459,7 +459,7 @@ static void test_read_error_is_per_input(const char *dir)
  */
 static void test_display_names_are_escaped(const char *dir)
 {
-    fake_fs fs = { files, 0, 0, "", 0, 0 };
+    struct fake_fs fs = { files, 0, 0, "", 0, 0 };
     char out[512];
     char err[1024];
     char *argv_list[] = { "openconf-check",
@@ -482,8 +482,8 @@ static void test_display_names_are_escaped(const char *dir)
 /* The syntax-error diagnostic prints the escaped name too. */
 static void test_syntax_error_name_is_escaped(const char *dir)
 {
-    static const fake_file odd_files[] = { FILE_ENTRY("x\ny.ini", "bad\n") };
-    fake_fs fs = { odd_files, 1, 0, "", 0, 0 };
+    static const struct fake_file odd_files[] = { FILE_ENTRY("x\ny.ini", "bad\n") };
+    struct fake_fs fs = { odd_files, 1, 0, "", 0, 0 };
     char out[256];
     char err[256];
     char *argv_list[] = { "openconf-check", "x\ny.ini", NULL };
@@ -494,7 +494,7 @@ static void test_syntax_error_name_is_escaped(const char *dir)
 }
 
 /* The real platform readers, used only by the input limit test. */
-static openconf_platform_status real_read_file(void *context, const char *path,
+static enum openconf_platform_status real_read_file(void *context, const char *path,
                                                size_t max_bytes,
                                                unsigned char **out_data,
                                                size_t *out_size, char *error,
@@ -505,7 +505,7 @@ static openconf_platform_status real_read_file(void *context, const char *path,
                                        error, error_size);
 }
 
-static openconf_platform_status real_read_stdin(void *context, size_t max_bytes,
+static enum openconf_platform_status real_read_stdin(void *context, size_t max_bytes,
                                                 unsigned char **out_data,
                                                 size_t *out_size, char *error,
                                                 size_t error_size)
@@ -541,7 +541,7 @@ static int run_real_cli(const char *dir, int argc, char **argv,
         return -1;
     }
 
-    openconf_cli_io io;
+    struct openconf_cli_io io;
     io.context = NULL;
     io.read_file = real_read_file;
     io.read_stdin = real_read_stdin;
@@ -669,7 +669,7 @@ static void test_parse_out_of_memory_exits_2(const char *dir)
 
 static void test_stdin(const char *dir)
 {
-    fake_fs fs = {
+    struct fake_fs fs = {
         files, sizeof(files) / sizeof(files[0]), 0, "k = v\n", 6, 0
     };
     char out[1024];
@@ -707,7 +707,7 @@ static void test_stdin(const char *dir)
 
 static void test_allow_duplicates(const char *dir)
 {
-    fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
+    struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0 };
     char out[1024];
     char err[1024];
 

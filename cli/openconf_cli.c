@@ -33,7 +33,7 @@ int openconf_cli_print_usage(FILE *stream)
     return cli_write_text(stream, cli_usage_text);
 }
 
-static int cli_write_failed(const openconf_cli_io *io)
+static int cli_write_failed(const struct openconf_cli_io *io)
 {
     if (io->err != NULL) {
         fputs("openconf-check: write error\n", io->err);
@@ -56,7 +56,7 @@ static void cli_write_name(FILE *stream, const char *name)
     free(text);
 }
 
-static void cli_usage_error(const openconf_cli_io *io, const char *message)
+static void cli_usage_error(const struct openconf_cli_io *io, const char *message)
 {
     if (io->err != NULL) {
         fprintf(io->err, "openconf-check: %s\n", message);
@@ -64,7 +64,7 @@ static void cli_usage_error(const openconf_cli_io *io, const char *message)
     }
 }
 
-int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io)
+int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
 {
     if (io == NULL) {
         return 2;
@@ -147,7 +147,7 @@ int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io)
         }
 
         const char *display_name = argument;
-        openconf_platform_status read_status;
+        enum openconf_platform_status read_status;
         /* A reader may fail without setting a message; clear the last one. */
         read_error[0] = '\0';
 

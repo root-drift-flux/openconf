@@ -4,19 +4,19 @@
 
 static const char display_hex_digits[] = "0123456789ABCDEF";
 
-typedef struct {
+struct display_sink {
     char *out;
     size_t out_size;
     size_t length;
-} display_sink;
+};
 
-typedef enum {
+enum display_piece {
     PIECE_RAW,     /* copied unchanged */
     PIECE_CONTROL, /* one ASCII control byte or DEL */
     PIECE_BYTES    /* one or two bytes that are escaped one by one */
-} display_piece;
+};
 
-static void sink_put(display_sink *sink, const char *text, size_t count)
+static void sink_put(struct display_sink *sink, const char *text, size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         if (sink->out != NULL && sink->length + 1u < sink->out_size) {
@@ -26,7 +26,7 @@ static void sink_put(display_sink *sink, const char *text, size_t count)
     }
 }
 
-static void sink_put_hex(display_sink *sink, unsigned char byte)
+static void sink_put_hex(struct display_sink *sink, unsigned char byte)
 {
     char text[4];
     text[0] = '\\';
@@ -80,7 +80,7 @@ static size_t utf8_sequence_length(const unsigned char *p, size_t remaining)
 }
 
 /* Classifies the piece at p and stores its byte count in *count. */
-static display_piece classify_piece(const unsigned char *p, size_t remaining,
+static enum display_piece classify_piece(const unsigned char *p, size_t remaining,
                                     size_t *count)
 {
     if (p[0] < 0x80u) {
@@ -119,7 +119,7 @@ static int name_is_plain(const char *name)
     return 1;
 }
 
-static void write_quoted(display_sink *sink, const char *name)
+static void write_quoted(struct display_sink *sink, const char *name)
 {
     const unsigned char *p = (const unsigned char *)name;
     size_t total = strlen(name);
@@ -128,7 +128,7 @@ static void write_quoted(display_sink *sink, const char *name)
     sink_put(sink, "\"", 1u);
     while (i < total) {
         size_t count = 0;
-        display_piece kind = classify_piece(p + i, total - i, &count);
+        enum display_piece kind = classify_piece(p + i, total - i, &count);
         unsigned char byte = p[i];
 
         if (kind == PIECE_BYTES) {
@@ -167,7 +167,7 @@ static void write_quoted(display_sink *sink, const char *name)
 size_t openconf_display_name_format(const char *name, char *out,
                                     size_t out_size)
 {
-    display_sink sink;
+    struct display_sink sink;
     sink.out = out;
     sink.out_size = out_size;
     sink.length = 0u;

@@ -41,17 +41,17 @@ static uint32_t stress_seed;
         }                                                               \
     } while (0)
 
-typedef struct {
+struct text_buffer {
     char *data;
     size_t length;
     size_t capacity;
-} text_buffer;
+};
 
-typedef struct {
+struct totals {
     size_t count;
     size_t value_bytes;
     unsigned long long checksum;
-} totals;
+};
 
 static uint32_t next_random(uint32_t *state)
 {
@@ -63,7 +63,7 @@ static uint32_t next_random(uint32_t *state)
     return x;
 }
 
-static void text_append(text_buffer *buffer, const char *text, size_t count)
+static void text_append(struct text_buffer *buffer, const char *text, size_t count)
 {
     if (count > SIZE_MAX - buffer->length - 1u) {
         abort();
@@ -87,7 +87,7 @@ static void text_append(text_buffer *buffer, const char *text, size_t count)
     buffer->data[buffer->length] = '\0';
 }
 
-static void text_puts(text_buffer *buffer, const char *text)
+static void text_puts(struct text_buffer *buffer, const char *text)
 {
     text_append(buffer, text, strlen(text));
 }
@@ -110,7 +110,7 @@ static void fill_expected(uint32_t seed, size_t entries,
     }
 }
 
-static void write_entry(text_buffer *buffer, size_t index, const char *value)
+static void write_entry(struct text_buffer *buffer, size_t index, const char *value)
 {
     char key[32];
     snprintf(key, sizeof(key), "key.%zu", index);
@@ -132,18 +132,18 @@ static void write_entry(text_buffer *buffer, size_t index, const char *value)
     text_puts(buffer, "\n");
 }
 
-static void write_header(text_buffer *buffer, size_t block)
+static void write_header(struct text_buffer *buffer, size_t block)
 {
     char header[32];
     snprintf(header, sizeof(header), "[sec-%zu]\n", block);
     text_puts(buffer, header);
 }
 
-static text_buffer build_document(size_t entries,
+static struct text_buffer build_document(size_t entries,
                                   char (*expected)[VALUE_CAPACITY],
                                   int with_decoys)
 {
-    text_buffer buffer = { NULL, 0, 0 };
+    struct text_buffer buffer = { NULL, 0, 0 };
     text_append(&buffer, "", 0);
 
     for (size_t start = 0; start < entries; start += ENTRIES_PER_SECTION) {
@@ -175,7 +175,7 @@ static text_buffer build_document(size_t entries,
 static void visit_totals(const char *section, const char *key,
                          const char *value, void *context)
 {
-    totals *sum = context;
+    struct totals *sum = context;
     CHECK(section != NULL && key != NULL && value != NULL);
     sum->count++;
     size_t length = strlen(value);
@@ -185,9 +185,9 @@ static void visit_totals(const char *section, const char *key,
     }
 }
 
-static totals expected_totals(size_t entries, char (*expected)[VALUE_CAPACITY])
+static struct totals expected_totals(size_t entries, char (*expected)[VALUE_CAPACITY])
 {
-    totals sum = { 0, 0, 0 };
+    struct totals sum = { 0, 0, 0 };
     for (size_t i = 0; i < entries; i++) {
         size_t length = strlen(expected[i]);
         sum.count++;
@@ -223,9 +223,9 @@ static void verify_document(const struct openconf_document *doc, size_t entries,
         CHECK(openconf_get(doc, "sec-0", key, &unused) == OC_NOT_FOUND);
     }
 
-    totals observed = { 0, 0, 0 };
+    struct totals observed = { 0, 0, 0 };
     CHECK(openconf_foreach(doc, visit_totals, &observed) == OC_OK);
-    totals expected_sum = expected_totals(entries, expected);
+    struct totals expected_sum = expected_totals(entries, expected);
     CHECK(observed.count == expected_sum.count);
     CHECK(observed.value_bytes == expected_sum.value_bytes);
     CHECK(observed.checksum == expected_sum.checksum);
@@ -280,7 +280,7 @@ int main(int argc, char **argv)
 
     clock_t start = clock();
 
-    text_buffer plain = build_document(entries, expected, 0);
+    struct text_buffer plain = build_document(entries, expected, 0);
     struct openconf_document *doc = NULL;
     struct openconf_error error;
     CHECK(openconf_parse(plain.data, plain.length, NULL, &doc, &error) ==
@@ -289,7 +289,7 @@ int main(int argc, char **argv)
     verify_document(doc, entries, expected);
     openconf_destroy(doc);
 
-    text_buffer decoys = build_document(entries, expected, 1);
+    struct text_buffer decoys = build_document(entries, expected, 1);
     struct openconf_options last_wins;
     last_wins.duplicate_policy = OPENCONF_DUPLICATES_LAST_WINS;
     doc = NULL;

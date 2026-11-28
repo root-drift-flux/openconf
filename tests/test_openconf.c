@@ -26,7 +26,7 @@ static char sentinel_document_storage;
         }                                                              \
     } while (0)
 
-typedef struct {
+struct diag_case {
     const char *name;
     const char *input;
     size_t size;
@@ -34,7 +34,7 @@ typedef struct {
     size_t column;
     enum openconf_status status;
     enum openconf_error_code code;
-} diag_case;
+};
 
 #define DIAG(name, input, status, line, column, code) \
     { name, input, sizeof(input) - 1, line, column, status, code }
@@ -45,7 +45,7 @@ typedef struct {
  */
 static volatile int invalid_enum_value;
 
-static const diag_case diag_cases[] = {
+static const struct diag_case diag_cases[] = {
     /*
      * Lines are validated in order (see docs/DESIGN.md), so a line 1 grammar
      * error is reported before an invalid byte that appears later in the input.
@@ -155,7 +155,7 @@ static void run_diagnostic_table(void)
 {
     size_t count = sizeof(diag_cases) / sizeof(diag_cases[0]);
     for (size_t i = 0; i < count; i++) {
-        const diag_case *c = &diag_cases[i];
+        const struct diag_case *c = &diag_cases[i];
         static char storage_guard;
         struct openconf_document *doc = (struct openconf_document *)&storage_guard;
         struct openconf_error err;
@@ -449,16 +449,16 @@ static void visit_count(const char *section, const char *key, const char *value,
     (*count)++;
 }
 
-typedef struct {
+struct visit_state {
     int count;
     int saw_global_k;
     int saw_s_k;
-} visit_state;
+};
 
 static void visit_state_fn(const char *section, const char *key,
                            const char *value, void *context)
 {
-    visit_state *state = context;
+    struct visit_state *state = context;
     state->count++;
     if (section[0] == '\0' && strcmp(key, "k") == 0 &&
         strcmp(value, "g") == 0) {
@@ -476,7 +476,7 @@ static void test_foreach_and_lookup_lifetime(void)
     const char *text = "k=g\n[s]\nk=x\nm=1\n";
     parse_ok(text, strlen(text), &doc);
 
-    visit_state state = { 0, 0, 0 };
+    struct visit_state state = { 0, 0, 0 };
     CHECK(openconf_foreach(doc, visit_state_fn, &state) == OC_OK);
     CHECK(state.count == 3);
     CHECK(state.saw_global_k == 1);

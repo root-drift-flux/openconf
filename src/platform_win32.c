@@ -11,7 +11,7 @@
  * in platform_stdio.c.
  */
 
-openconf_platform_status
+enum openconf_platform_status
 openconf_platform_read_stdin(size_t max_bytes, unsigned char **out_data,
                              size_t *out_size, char *error, size_t error_size)
 {

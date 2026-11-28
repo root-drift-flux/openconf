@@ -25,7 +25,7 @@ void openconf_platform_stdio_set_error(char *error, size_t error_size,
     snprintf(error, error_size, "%s", text);
 }
 
-openconf_platform_status
+enum openconf_platform_status
 openconf_platform_stdio_read_stream(FILE *stream, size_t max_bytes,
                                     unsigned char **out_data, size_t *out_size,
                                     char *error, size_t error_size)
@@ -94,7 +94,7 @@ openconf_platform_stdio_read_stream(FILE *stream, size_t max_bytes,
     return OPENCONF_PLATFORM_OK;
 }
 
-openconf_platform_status
+enum openconf_platform_status
 openconf_platform_read_file(const char *path, size_t max_bytes,
                             unsigned char **out_data, size_t *out_size,
                             char *error, size_t error_size)
@@ -113,7 +113,7 @@ openconf_platform_read_file(const char *path, size_t max_bytes,
         return OPENCONF_PLATFORM_IO_ERROR;
     }
 
-    openconf_platform_status status = openconf_platform_stdio_read_stream(
+    enum openconf_platform_status status = openconf_platform_stdio_read_stream(
         stream, max_bytes, out_data, out_size, error, error_size);
     fclose(stream);
     return status;

@@ -1,6 +1,6 @@
 #include "openconf_cli.h"
 
-static openconf_platform_status cli_read_file(void *context, const char *path,
+static enum openconf_platform_status cli_read_file(void *context, const char *path,
                                               size_t max_bytes,
                                               unsigned char **out_data,
                                               size_t *out_size, char *error,
@@ -11,7 +11,7 @@ static openconf_platform_status cli_read_file(void *context, const char *path,
                                        error, error_size);
 }
 
-static openconf_platform_status cli_read_stdin(void *context, size_t max_bytes,
+static enum openconf_platform_status cli_read_stdin(void *context, size_t max_bytes,
                                                unsigned char **out_data,
                                                size_t *out_size, char *error,
                                                size_t error_size)
@@ -29,7 +29,7 @@ static void cli_free_buffer(void *context, void *buffer)
 
 int main(int argc, char **argv)
 {
-    openconf_cli_io io;
+    struct openconf_cli_io io;
     io.context = NULL;
     io.read_file = cli_read_file;
     io.read_stdin = cli_read_stdin;

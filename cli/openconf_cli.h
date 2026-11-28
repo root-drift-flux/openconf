@@ -22,16 +22,16 @@ extern "C" {
  */
 #define OPENCONF_CLI_MAX_INPUT_BYTES ((size_t)64u * 1024u * 1024u)
 
-typedef struct openconf_cli_io {
+struct openconf_cli_io {
     void *context;
     /* Each reader stops after max_bytes + 1 bytes, as the platform adapter
      * does. */
-    openconf_platform_status (*read_file)(void *context, const char *path,
+    enum openconf_platform_status (*read_file)(void *context, const char *path,
                                           size_t max_bytes,
                                           unsigned char **out_data,
                                           size_t *out_size, char *error,
                                           size_t error_size);
-    openconf_platform_status (*read_stdin)(void *context, size_t max_bytes,
+    enum openconf_platform_status (*read_stdin)(void *context, size_t max_bytes,
                                            unsigned char **out_data,
                                            size_t *out_size, char *error,
                                            size_t error_size);
@@ -40,7 +40,7 @@ typedef struct openconf_cli_io {
     size_t max_input_bytes;
     FILE *out;
     FILE *err;
-} openconf_cli_io;
+};
 
 /*
  * Runs the validator over argv[1..argc-1] and returns the process exit code:
@@ -48,7 +48,7 @@ typedef struct openconf_cli_io {
  * and 2 for I/O, allocation, or usage errors. See README.md for the exact
  * option and diagnostic behavior.
  */
-int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io);
+int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io);
 
 /*
  * Prints the usage text to the given stream and flushes it. Returns 0 on

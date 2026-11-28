@@ -22,12 +22,12 @@ static int failures;
         }                                                              \
     } while (0)
 
-typedef struct {
+struct display_case {
     const char *name;
     const char *display;
-} display_case;
+};
 
-static const display_case display_cases[] = {
+static const struct display_case display_cases[] = {
     /* Plain names are printed unchanged. */
     { "plain.ini", "plain.ini" },
     { "dir name/a b.ini", "dir name/a b.ini" },
@@ -92,7 +92,7 @@ static void check_every_case(void)
     size_t count = sizeof(display_cases) / sizeof(display_cases[0]);
     char buffer[256];
     for (size_t i = 0; i < count; i++) {
-        const display_case *c = &display_cases[i];
+        const struct display_case *c = &display_cases[i];
         size_t expected_length = strlen(c->display);
 
         size_t length = openconf_display_name_format(c->name, NULL, 0u);
