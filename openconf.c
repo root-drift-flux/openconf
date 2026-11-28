@@ -85,7 +85,7 @@ struct openconf_document {
     struct oc_entry *entries;
     size_t count;
     size_t capacity;
-    hashmap *index;
+    struct hashmap *index;
 };
 
 struct oc_parser {
