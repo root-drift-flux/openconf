@@ -56,7 +56,8 @@ static void cli_write_name(FILE *stream, const char *name)
     free(text);
 }
 
-static void cli_usage_error(const struct openconf_cli_io *io, const char *message)
+static void cli_usage_error(const struct openconf_cli_io *io,
+                            const char *message)
 {
     if (io->err != NULL) {
         fprintf(io->err, "openconf-check: %s\n", message);
@@ -112,7 +113,7 @@ int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
     }
     if (version_requested) {
         if (io->out != NULL &&
-            cli_write_text(io->out, "openconf 1.0.0\n") != 0) {
+            cli_write_text(io->out, "openconf 2.0.0\n") != 0) {
             return cli_write_failed(io);
         }
         return 0;

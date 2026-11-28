@@ -80,8 +80,8 @@ static size_t utf8_sequence_length(const unsigned char *p, size_t remaining)
 }
 
 /* Classifies the piece at p and stores its byte count in *count. */
-static enum display_piece classify_piece(const unsigned char *p, size_t remaining,
-                                    size_t *count)
+static enum display_piece classify_piece(const unsigned char *p,
+                                         size_t remaining, size_t *count)
 {
     if (p[0] < 0x80u) {
         *count = 1u;

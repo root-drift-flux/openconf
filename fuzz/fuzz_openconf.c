@@ -44,7 +44,8 @@ static void visit_entry(const char *section, const char *key, const char *value,
     state->visited++;
 }
 
-static void check_success(const struct openconf_document *document, size_t count)
+static void check_success(const struct openconf_document *document,
+                          size_t count)
 {
     FUZZ_CHECK(openconf_entry_count(document) == count);
     struct visit_state state;

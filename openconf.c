@@ -121,7 +121,8 @@ static void set_error(struct openconf_error *error, size_t line, size_t column,
     }
 }
 
-static void set_resource_error(struct openconf_error *error, const char *message)
+static void set_resource_error(struct openconf_error *error,
+                               const char *message)
 {
     set_error(error, 0, 0, OC_ERROR_NONE, message);
 }
@@ -172,8 +173,9 @@ static int hex_value(unsigned char byte)
  * line (LF, or CR). A CR must be followed by LF to be a valid line ending.
  */
 static enum openconf_status validate_line(const char *data, size_t size,
-                                     size_t line_start, size_t line_end,
-                                     size_t line_number, struct openconf_error *error)
+                                          size_t line_start, size_t line_end,
+                                          size_t line_number,
+                                          struct openconf_error *error)
 {
     for (size_t offset = line_start; offset < line_end; offset++) {
         unsigned char byte = (unsigned char)data[offset];
@@ -195,10 +197,10 @@ static enum openconf_status validate_line(const char *data, size_t size,
     return OC_OK;
 }
 
-static enum openconf_status build_lookup_key(const char *section, size_t section_len,
-                                        const char *key, size_t key_len,
-                                        char *stack_buffer, size_t stack_size,
-                                        char **out_key, int *out_allocated)
+static enum openconf_status
+build_lookup_key(const char *section, size_t section_len, const char *key,
+                 size_t key_len, char *stack_buffer, size_t stack_size,
+                 char **out_key, int *out_allocated)
 {
     if (section_len > SIZE_MAX - key_len) {
         return OC_OUT_OF_MEMORY;
@@ -240,9 +242,10 @@ static void free_lookup_key(char *lookup, int allocated)
     }
 }
 
-static enum openconf_status parse_value(struct oc_parser *parser, size_t line_start,
-                                   size_t line_end, size_t line_number,
-                                   size_t value_start, char **out_value)
+static enum openconf_status parse_value(struct oc_parser *parser,
+                                        size_t line_start, size_t line_end,
+                                        size_t line_number, size_t value_start,
+                                        char **out_value)
 {
     const char *data = parser->data;
     struct openconf_error *error = parser->error;
@@ -426,7 +429,8 @@ static enum openconf_status parse_value(struct oc_parser *parser, size_t line_st
     return OC_OK;
 }
 
-static enum openconf_status ensure_entry_capacity(struct openconf_document *document)
+static enum openconf_status
+ensure_entry_capacity(struct openconf_document *document)
 {
     if (document->count < document->capacity) {
         return OC_OK;
@@ -445,7 +449,8 @@ static enum openconf_status ensure_entry_capacity(struct openconf_document *docu
         return OC_OUT_OF_MEMORY;
     }
 
-    struct oc_entry *new_entries = OC_MALLOC(new_capacity * sizeof(struct oc_entry));
+    struct oc_entry *new_entries =
+        OC_MALLOC(new_capacity * sizeof(struct oc_entry));
     if (new_entries == NULL) {
         return OC_OUT_OF_MEMORY;
     }
@@ -459,11 +464,11 @@ static enum openconf_status ensure_entry_capacity(struct openconf_document *docu
     return OC_OK;
 }
 
-static enum openconf_status parse_entry(struct oc_parser *parser, size_t line_start,
-                                   size_t line_end, size_t line_number,
-                                   const char *section, size_t section_len,
-                                   size_t key_offset, size_t key_len,
-                                   size_t value_start)
+static enum openconf_status parse_entry(struct oc_parser *parser,
+                                        size_t line_start, size_t line_end,
+                                        size_t line_number, const char *section,
+                                        size_t section_len, size_t key_offset,
+                                        size_t key_len, size_t value_start)
 {
     struct openconf_error *error = parser->error;
     struct openconf_document *document = parser->document;
@@ -471,7 +476,7 @@ static enum openconf_status parse_entry(struct oc_parser *parser, size_t line_st
     char *value = NULL;
 
     enum openconf_status status = parse_value(parser, line_start, line_end,
-                                         line_number, value_start, &value);
+                                              line_number, value_start, &value);
     if (status != OC_OK) {
         return status;
     }
@@ -590,9 +595,10 @@ static enum openconf_status parse_entry(struct oc_parser *parser, size_t line_st
     return OC_OK;
 }
 
-static enum openconf_status parse_line(struct oc_parser *parser, size_t line_start,
-                                  size_t line_end, size_t line_number,
-                                  const char **section, size_t *section_len)
+static enum openconf_status parse_line(struct oc_parser *parser,
+                                       size_t line_start, size_t line_end,
+                                       size_t line_number, const char **section,
+                                       size_t *section_len)
 {
     const char *data = parser->data;
     struct openconf_error *error = parser->error;
@@ -694,9 +700,9 @@ static enum openconf_status parse_line(struct oc_parser *parser, size_t line_sta
 }
 
 enum openconf_status openconf_parse(const char *data, size_t size,
-                               const struct openconf_options *options,
-                               struct openconf_document **out_document,
-                               struct openconf_error *out_error)
+                                    const struct openconf_options *options,
+                                    struct openconf_document **out_document,
+                                    struct openconf_error *out_error)
 {
     if (out_error != NULL) {
         memset(out_error, 0, sizeof(*out_error));
@@ -812,8 +818,8 @@ void openconf_destroy(struct openconf_document *document)
 }
 
 enum openconf_status openconf_get(const struct openconf_document *document,
-                             const char *section, const char *key,
-                             const char **out_value)
+                                  const char *section, const char *key,
+                                  const char **out_value)
 {
     if (document == NULL || key == NULL || out_value == NULL) {
         return OC_INVALID_ARGUMENT;
@@ -861,7 +867,7 @@ size_t openconf_entry_count(const struct openconf_document *document)
 }
 
 enum openconf_status openconf_foreach(const struct openconf_document *document,
-                                 openconf_visit_fn visit, void *context)
+                                      openconf_visit_fn visit, void *context)
 {
     if (document == NULL || visit == NULL) {
         return OC_INVALID_ARGUMENT;

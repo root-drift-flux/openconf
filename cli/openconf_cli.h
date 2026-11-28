@@ -27,14 +27,14 @@ struct openconf_cli_io {
     /* Each reader stops after max_bytes + 1 bytes, as the platform adapter
      * does. */
     enum openconf_platform_status (*read_file)(void *context, const char *path,
-                                          size_t max_bytes,
-                                          unsigned char **out_data,
-                                          size_t *out_size, char *error,
-                                          size_t error_size);
+                                               size_t max_bytes,
+                                               unsigned char **out_data,
+                                               size_t *out_size, char *error,
+                                               size_t error_size);
     enum openconf_platform_status (*read_stdin)(void *context, size_t max_bytes,
-                                           unsigned char **out_data,
-                                           size_t *out_size, char *error,
-                                           size_t error_size);
+                                                unsigned char **out_data,
+                                                size_t *out_size, char *error,
+                                                size_t error_size);
     void (*free_buffer)(void *context, void *buffer);
     /* The input size limit passed to the readers. */
     size_t max_input_bytes;

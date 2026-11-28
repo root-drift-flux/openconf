@@ -63,7 +63,8 @@ static uint32_t next_random(uint32_t *state)
     return x;
 }
 
-static void text_append(struct text_buffer *buffer, const char *text, size_t count)
+static void text_append(struct text_buffer *buffer, const char *text,
+                        size_t count)
 {
     if (count > SIZE_MAX - buffer->length - 1u) {
         abort();
@@ -110,7 +111,8 @@ static void fill_expected(uint32_t seed, size_t entries,
     }
 }
 
-static void write_entry(struct text_buffer *buffer, size_t index, const char *value)
+static void write_entry(struct text_buffer *buffer, size_t index,
+                        const char *value)
 {
     char key[32];
     snprintf(key, sizeof(key), "key.%zu", index);
@@ -140,8 +142,8 @@ static void write_header(struct text_buffer *buffer, size_t block)
 }
 
 static struct text_buffer build_document(size_t entries,
-                                  char (*expected)[VALUE_CAPACITY],
-                                  int with_decoys)
+                                         char (*expected)[VALUE_CAPACITY],
+                                         int with_decoys)
 {
     struct text_buffer buffer = { NULL, 0, 0 };
     text_append(&buffer, "", 0);
@@ -185,7 +187,8 @@ static void visit_totals(const char *section, const char *key,
     }
 }
 
-static struct totals expected_totals(size_t entries, char (*expected)[VALUE_CAPACITY])
+static struct totals expected_totals(size_t entries,
+                                     char (*expected)[VALUE_CAPACITY])
 {
     struct totals sum = { 0, 0, 0 };
     for (size_t i = 0; i < entries; i++) {

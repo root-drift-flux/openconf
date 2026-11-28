@@ -166,7 +166,8 @@ static int unquoted_legal(const unsigned char *value, size_t length)
     return 1;
 }
 
-static void emit_quoted(struct buffer *b, const unsigned char *value, size_t length)
+static void emit_quoted(struct buffer *b, const unsigned char *value,
+                        size_t length)
 {
     buffer_byte(b, '"');
     for (size_t i = 0; i < length; i++) {

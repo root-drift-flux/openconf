@@ -65,7 +65,8 @@ static double now_seconds(void)
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
-static void text_append(struct text_buffer *buffer, const char *text, size_t count)
+static void text_append(struct text_buffer *buffer, const char *text,
+                        size_t count)
 {
     size_t needed = buffer->length + count + 1u;
     if (needed > buffer->capacity) {
@@ -126,7 +127,7 @@ static struct text_buffer build_document(size_t entries, int duplicates)
 }
 
 static struct bench_result parse_benchmark(size_t entries, int duplicates,
-                                    unsigned repetitions)
+                                           unsigned repetitions)
 {
     struct text_buffer text = build_document(entries, duplicates);
     struct openconf_options options;
@@ -149,8 +150,9 @@ static struct bench_result parse_benchmark(size_t entries, int duplicates,
 
     free(text.data);
     struct bench_result result = { elapsed, repetitions,
-                            (unsigned long long)text.length * repetitions,
-                            checksum };
+                                   (unsigned long long)text.length *
+                                       repetitions,
+                                   checksum };
     return result;
 }
 

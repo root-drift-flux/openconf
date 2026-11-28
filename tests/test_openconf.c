@@ -157,7 +157,8 @@ static void run_diagnostic_table(void)
     for (size_t i = 0; i < count; i++) {
         const struct diag_case *c = &diag_cases[i];
         static char storage_guard;
-        struct openconf_document *doc = (struct openconf_document *)&storage_guard;
+        struct openconf_document *doc =
+            (struct openconf_document *)&storage_guard;
         struct openconf_error err;
         memset(&err, 0xAA, sizeof(err));
 
@@ -193,7 +194,8 @@ static void run_diagnostic_table(void)
     }
 }
 
-static void parse_ok(const char *data, size_t size, struct openconf_document **doc)
+static void parse_ok(const char *data, size_t size,
+                     struct openconf_document **doc)
 {
     struct openconf_error err;
     memset(&err, 0x55, sizeof(err));
@@ -204,8 +206,9 @@ static void parse_ok(const char *data, size_t size, struct openconf_document **d
     CHECK(err.message[0] == '\0');
 }
 
-static void expect_value(const struct openconf_document *doc, const char *section,
-                         const char *key, const char *expected)
+static void expect_value(const struct openconf_document *doc,
+                         const char *section, const char *key,
+                         const char *expected)
 {
     const char *value = NULL;
     enum openconf_status status = openconf_get(doc, section, key, &value);
@@ -215,8 +218,8 @@ static void expect_value(const struct openconf_document *doc, const char *sectio
     }
 }
 
-static void expect_absent(const struct openconf_document *doc, const char *section,
-                          const char *key)
+static void expect_absent(const struct openconf_document *doc,
+                          const char *section, const char *key)
 {
     const char *value = (const char *)&sentinel_document_storage;
     enum openconf_status status = openconf_get(doc, section, key, &value);
@@ -414,7 +417,8 @@ static void test_duplicate_policies(void)
     const char *dup = "a=1\nb=5\na=2\na=3\n";
     struct openconf_error err;
 
-    enum openconf_status status = openconf_parse(dup, strlen(dup), NULL, &doc, &err);
+    enum openconf_status status =
+        openconf_parse(dup, strlen(dup), NULL, &doc, &err);
     CHECK(status == OC_DUPLICATE_KEY);
     CHECK(doc == NULL);
     CHECK(err.line == 3 && err.column == 1);
@@ -555,8 +559,9 @@ static void test_status_strings(void)
     CHECK(strcmp(openconf_status_string(OC_SYNTAX_ERROR), "syntax error") == 0);
     CHECK(strcmp(openconf_status_string(OC_DUPLICATE_KEY), "duplicate key") ==
           0);
-    CHECK(strncmp(openconf_status_string((enum openconf_status)invalid_enum_value),
-                  "unknown", 7) == 0);
+    CHECK(strncmp(
+              openconf_status_string((enum openconf_status)invalid_enum_value),
+              "unknown", 7) == 0);
 
     CHECK(strcmp(openconf_error_code_string(OC_ERROR_NONE), "none") == 0);
     CHECK(strcmp(openconf_error_code_string(OC_ERROR_DUPLICATE_KEY),
@@ -707,8 +712,8 @@ static void test_error_code_strings_are_distinct(void)
         OC_ERROR_INVALID_VALUE, OC_ERROR_INVALID_ESCAPE, OC_ERROR_DUPLICATE_KEY
     };
     const size_t count = sizeof(codes) / sizeof(codes[0]);
-    const char *unknown =
-        openconf_error_code_string((enum openconf_error_code)invalid_enum_value);
+    const char *unknown = openconf_error_code_string(
+        (enum openconf_error_code)invalid_enum_value);
     CHECK(unknown != NULL && unknown[0] != '\0');
     for (size_t i = 0; i < count; i++) {
         const char *text = openconf_error_code_string(codes[i]);

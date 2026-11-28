@@ -68,9 +68,9 @@ struct openconf_options {
  * input size is not checked against any maximum.
  */
 enum openconf_status openconf_parse(const char *data, size_t size,
-                               const struct openconf_options *options,
-                               struct openconf_document **out_document,
-                               struct openconf_error *out_error);
+                                    const struct openconf_options *options,
+                                    struct openconf_document **out_document,
+                                    struct openconf_error *out_error);
 
 /* Frees a document and every owned string. Passing NULL is allowed. */
 void openconf_destroy(struct openconf_document *document);
@@ -94,8 +94,8 @@ void openconf_destroy(struct openconf_document *document);
  * system.
  */
 enum openconf_status openconf_get(const struct openconf_document *document,
-                             const char *section, const char *key,
-                             const char **out_value);
+                                  const char *section, const char *key,
+                                  const char **out_value);
 
 /* Returns the number of effective entries, or 0 when document is NULL. */
 size_t openconf_entry_count(const struct openconf_document *document);
@@ -115,7 +115,7 @@ typedef void (*openconf_visit_fn)(const char *section, const char *key,
  * document or visit is NULL.
  */
 enum openconf_status openconf_foreach(const struct openconf_document *document,
-                                 openconf_visit_fn visit, void *context);
+                                      openconf_visit_fn visit, void *context);
 
 /* Returns a stable static description of a status value. */
 const char *openconf_status_string(enum openconf_status status);
