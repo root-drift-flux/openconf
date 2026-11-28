@@ -101,7 +101,7 @@ of the line. On line 1 the column counts from the byte after a BOM.
 The duplicate check runs after the value on the same line has been parsed.
 A line that has both a bad value and a duplicate key reports the bad value.
 
-The message field of `openconf_error` is a short fixed string for each case.
+The message field of `struct openconf_error` is a short fixed string for each case.
 The message text is not part of the stable interface. The code, line and
 column are.
 

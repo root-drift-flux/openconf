@@ -17,10 +17,10 @@ v1.1.0.
 int main(void)
 {
     static const char text[] = "[server]\nhost = example.test\nport = 8080\n";
-    openconf_document *doc = NULL;
-    openconf_error err;
+    struct openconf_document *doc = NULL;
+    struct openconf_error err;
 
-    openconf_status status =
+    enum openconf_status status =
         openconf_parse(text, sizeof(text) - 1u, NULL, &doc, &err);
     if (status != OC_OK) {
         fprintf(stderr, "%zu:%zu: %s\n", err.line, err.column, err.message);
@@ -49,7 +49,7 @@ document. The error is still reported through `out_error`.
 
 | Function | Purpose |
 | --- | --- |
-| `openconf_parse` | Parse a byte buffer. Optional `openconf_options` select the duplicate policy. |
+| `openconf_parse` | Parse a byte buffer. Optional `struct openconf_options` select the duplicate policy. |
 | `openconf_get` | Look up a value by section and key. A `NULL` section means the global section. |
 | `openconf_entry_count` | Number of effective entries in the document. |
 | `openconf_foreach` | Visit every effective entry in document order. The global section is `""`. |

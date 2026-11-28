@@ -59,7 +59,7 @@ static void disarm(void)
 }
 
 static size_t sweep_parse(sweep_layer layer, const char *text, size_t size,
-                          const openconf_options *options,
+                          const struct openconf_options *options,
                           size_t expected_entries)
 {
     size_t failed_runs = 0;
@@ -67,9 +67,9 @@ static size_t sweep_parse(sweep_layer layer, const char *text, size_t size,
         REQUIRE(allowed < 100000u);
         arm(layer, allowed);
 
-        openconf_document *doc = NULL;
-        openconf_error error;
-        openconf_status status =
+        struct openconf_document *doc = NULL;
+        struct openconf_error error;
+        enum openconf_status status =
             openconf_parse(text, size, options, &doc, &error);
         disarm();
 
@@ -91,9 +91,9 @@ static size_t sweep_parse(sweep_layer layer, const char *text, size_t size,
 
 static void test_parse_sweeps(void)
 {
-    openconf_options error_policy;
+    struct openconf_options error_policy;
     error_policy.duplicate_policy = OPENCONF_DUPLICATES_ERROR;
-    openconf_options last_wins;
+    struct openconf_options last_wins;
     last_wins.duplicate_policy = OPENCONF_DUPLICATES_LAST_WINS;
 
     size_t layer_failures = 0;
@@ -116,8 +116,8 @@ static void test_parse_sweeps(void)
 
 static void test_get_long_key_allocation(void)
 {
-    openconf_document *doc = NULL;
-    openconf_error error;
+    struct openconf_document *doc = NULL;
+    struct openconf_error error;
     const char text[] = "k=1\n";
     REQUIRE(openconf_parse(text, sizeof(text) - 1u, NULL, &doc, &error) ==
             OC_OK);
@@ -144,8 +144,8 @@ static void test_get_long_key_allocation(void)
 
 static void test_entry_limit(void)
 {
-    openconf_document *doc = NULL;
-    openconf_error error;
+    struct openconf_document *doc = NULL;
+    struct openconf_error error;
     const char three[] = "a=1\nb=2\nc=3\n";
 
     openconf_test_set_max_entries(2);
@@ -156,7 +156,7 @@ static void test_entry_limit(void)
 
     /* A repeated key under LAST_WINS does not add an entry. */
     const char repeated[] = "a=1\nb=2\na=3\n";
-    openconf_options last_wins;
+    struct openconf_options last_wins;
     last_wins.duplicate_policy = OPENCONF_DUPLICATES_LAST_WINS;
     REQUIRE(openconf_parse(repeated, sizeof(repeated) - 1u, &last_wins, &doc,
                            &error) == OC_OK);

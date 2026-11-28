@@ -309,7 +309,7 @@ static void generate_document(uint32_t *rng, int allow_duplicates, int crlf,
     }
 }
 
-static void verify_document(const openconf_document *doc)
+static void verify_document(const struct openconf_document *doc)
 {
     size_t expected_count = model_count();
     REQUIRE(openconf_entry_count(doc) == expected_count);
@@ -318,7 +318,7 @@ static void verify_document(const openconf_document *doc)
         const char *section = s == 0 ? NULL : section_names[s];
         for (int k = 0; k < KEY_COUNT; k++) {
             const char *value = NULL;
-            openconf_status status =
+            enum openconf_status status =
                 openconf_get(doc, section, key_names[k], &value);
             if (model[s][k].present) {
                 REQUIRE(status == OC_OK);
@@ -373,7 +373,7 @@ static void visit_entry(const char *section, const char *key, const char *value,
     state->visited++;
 }
 
-static void verify_foreach(const openconf_document *doc)
+static void verify_foreach(const struct openconf_document *doc)
 {
     foreach_state state;
     memset(&state, 0, sizeof(state));
@@ -391,14 +391,14 @@ static void run_valid_documents(uint32_t seed)
         int crlf = (doc_index / 2) % 3 == 0;
         generate_document(&rng, allow_duplicates, crlf, &text);
 
-        openconf_options options;
+        struct openconf_options options;
         options.duplicate_policy = allow_duplicates
                                        ? OPENCONF_DUPLICATES_LAST_WINS
                                        : OPENCONF_DUPLICATES_ERROR;
 
-        openconf_document *doc = NULL;
-        openconf_error error;
-        openconf_status status =
+        struct openconf_document *doc = NULL;
+        struct openconf_error error;
+        enum openconf_status status =
             openconf_parse(text.data, text.length, &options, &doc, &error);
         REQUIRE(status == OC_OK);
         REQUIRE(doc != NULL);
@@ -444,15 +444,15 @@ static void run_mutated_documents(uint32_t seed)
             }
         }
         size_t expected_column = position - last_newline_end + 1u;
-        openconf_error_code expected_code =
+        enum openconf_error_code expected_code =
             inserted == 0x0Du ? OC_ERROR_LINE_ENDING : OC_ERROR_INVALID_BYTE;
 
-        openconf_options options;
+        struct openconf_options options;
         options.duplicate_policy = (mut % 2) ? OPENCONF_DUPLICATES_LAST_WINS
                                              : OPENCONF_DUPLICATES_ERROR;
-        openconf_document *doc = (openconf_document *)&line;
-        openconf_error error;
-        openconf_status status =
+        struct openconf_document *doc = (struct openconf_document *)&line;
+        struct openconf_error error;
+        enum openconf_status status =
             openconf_parse(text.data, text.length, &options, &doc, &error);
 
         REQUIRE(status == OC_SYNTAX_ERROR);

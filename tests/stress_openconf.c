@@ -199,7 +199,7 @@ static totals expected_totals(size_t entries, char (*expected)[VALUE_CAPACITY])
     return sum;
 }
 
-static void verify_document(const openconf_document *doc, size_t entries,
+static void verify_document(const struct openconf_document *doc, size_t entries,
                             char (*expected)[VALUE_CAPACITY])
 {
     CHECK(openconf_entry_count(doc) == entries);
@@ -281,8 +281,8 @@ int main(int argc, char **argv)
     clock_t start = clock();
 
     text_buffer plain = build_document(entries, expected, 0);
-    openconf_document *doc = NULL;
-    openconf_error error;
+    struct openconf_document *doc = NULL;
+    struct openconf_error error;
     CHECK(openconf_parse(plain.data, plain.length, NULL, &doc, &error) ==
           OC_OK);
     CHECK(doc != NULL);
@@ -290,7 +290,7 @@ int main(int argc, char **argv)
     openconf_destroy(doc);
 
     text_buffer decoys = build_document(entries, expected, 1);
-    openconf_options last_wins;
+    struct openconf_options last_wins;
     last_wins.duplicate_policy = OPENCONF_DUPLICATES_LAST_WINS;
     doc = NULL;
     CHECK(openconf_parse(decoys.data, decoys.length, &last_wins, &doc,

@@ -126,7 +126,7 @@ int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io)
         return 2;
     }
 
-    openconf_options options;
+    struct openconf_options options;
     options.duplicate_policy = allow_duplicates ? OPENCONF_DUPLICATES_LAST_WINS
                                                 : OPENCONF_DUPLICATES_ERROR;
 
@@ -174,10 +174,10 @@ int openconf_cli_main(int argc, char **argv, const openconf_cli_io *io)
             continue;
         }
 
-        openconf_document *document = NULL;
-        openconf_error parse_error;
+        struct openconf_document *document = NULL;
+        struct openconf_error parse_error;
         memset(&parse_error, 0, sizeof(parse_error));
-        openconf_status parse_status = openconf_parse(
+        enum openconf_status parse_status = openconf_parse(
             (const char *)data, size, &options, &document, &parse_error);
 
         if (parse_status == OC_OK) {

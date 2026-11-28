@@ -129,15 +129,15 @@ static bench_result parse_benchmark(size_t entries, int duplicates,
                                     unsigned repetitions)
 {
     text_buffer text = build_document(entries, duplicates);
-    openconf_options options;
+    struct openconf_options options;
     options.duplicate_policy =
         duplicates ? OPENCONF_DUPLICATES_LAST_WINS : OPENCONF_DUPLICATES_ERROR;
 
     unsigned long long checksum = 0;
     double start = now_seconds();
     for (unsigned r = 0; r < repetitions; r++) {
-        openconf_document *doc = NULL;
-        openconf_error error;
+        struct openconf_document *doc = NULL;
+        struct openconf_error error;
         if (openconf_parse(text.data, text.length, &options, &doc, &error) !=
             OC_OK) {
             fail("parse benchmark input was rejected");
@@ -180,7 +180,7 @@ typedef struct {
     char (*keys)[32];
     char (*missing_keys)[32];
     text_buffer text;
-    openconf_document *doc;
+    struct openconf_document *doc;
 } lookup_fixture;
 
 static lookup_fixture make_lookup_fixture(void)
@@ -199,7 +199,7 @@ static lookup_fixture make_lookup_fixture(void)
     }
     fixture.text = build_document(LARGE_ENTRIES, 0);
 
-    openconf_error error;
+    struct openconf_error error;
     fixture.doc = NULL;
     if (openconf_parse(fixture.text.data, fixture.text.length, NULL,
                        &fixture.doc, &error) != OC_OK) {

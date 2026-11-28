@@ -8,8 +8,8 @@
 static int check_parse_and_lookup(void)
 {
     static const char text[] = "[server]\nname = \"value\"\nport=8080\n";
-    openconf_document *document = NULL;
-    openconf_error error;
+    struct openconf_document *document = NULL;
+    struct openconf_error error;
     if (openconf_parse(text, sizeof(text) - 1u, NULL, &document, &error) !=
             OC_OK ||
         document == NULL) {
@@ -29,9 +29,9 @@ static int check_parse_and_lookup(void)
 
 static int check_syntax_error(void)
 {
-    openconf_document *document = (openconf_document *)&document;
-    openconf_error error;
-    openconf_status status =
+    struct openconf_document *document = (struct openconf_document *)&document;
+    struct openconf_error error;
+    enum openconf_status status =
         openconf_parse("k v\n", 4, NULL, &document, &error);
     int failed = status != OC_SYNTAX_ERROR || document != NULL;
     failed |= error.line != 1 || error.column != 3;

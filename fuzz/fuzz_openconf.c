@@ -24,7 +24,7 @@
     } while (0)
 
 typedef struct {
-    const openconf_document *document;
+    const struct openconf_document *document;
     size_t visited;
 } visit_state;
 
@@ -44,7 +44,7 @@ static void visit_entry(const char *section, const char *key, const char *value,
     state->visited++;
 }
 
-static void check_success(const openconf_document *document, size_t count)
+static void check_success(const struct openconf_document *document, size_t count)
 {
     FUZZ_CHECK(openconf_entry_count(document) == count);
     visit_state state;
@@ -57,19 +57,19 @@ static void check_success(const openconf_document *document, size_t count)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     const char *text = (const char *)data;
-    openconf_options error_policy;
-    openconf_options last_wins;
+    struct openconf_options error_policy;
+    struct openconf_options last_wins;
     error_policy.duplicate_policy = OPENCONF_DUPLICATES_ERROR;
     last_wins.duplicate_policy = OPENCONF_DUPLICATES_LAST_WINS;
 
-    openconf_document *error_doc = NULL;
-    openconf_error error_info;
-    openconf_status error_status =
+    struct openconf_document *error_doc = NULL;
+    struct openconf_error error_info;
+    enum openconf_status error_status =
         openconf_parse(text, size, &error_policy, &error_doc, &error_info);
 
-    openconf_document *last_doc = NULL;
-    openconf_error last_info;
-    openconf_status last_status =
+    struct openconf_document *last_doc = NULL;
+    struct openconf_error last_info;
+    enum openconf_status last_status =
         openconf_parse(text, size, &last_wins, &last_doc, &last_info);
 
     if (error_status == OC_OUT_OF_MEMORY || last_status == OC_OUT_OF_MEMORY) {

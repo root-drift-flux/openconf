@@ -8,18 +8,18 @@ extern "C" {
 #endif
 
 /* Opaque parsed configuration document. */
-typedef struct openconf_document openconf_document;
+struct openconf_document;
 
-typedef enum {
+enum openconf_status {
     OC_OK = 0,
     OC_NOT_FOUND = 1,
     OC_INVALID_ARGUMENT = -1,
     OC_OUT_OF_MEMORY = -2,
     OC_SYNTAX_ERROR = -3,
     OC_DUPLICATE_KEY = -4
-} openconf_status;
+};
 
-typedef enum {
+enum openconf_error_code {
     OC_ERROR_NONE = 0,
     OC_ERROR_INVALID_BYTE,
     OC_ERROR_LINE_ENDING,
@@ -29,23 +29,23 @@ typedef enum {
     OC_ERROR_INVALID_VALUE,
     OC_ERROR_INVALID_ESCAPE,
     OC_ERROR_DUPLICATE_KEY
-} openconf_error_code;
+};
 
-typedef struct {
+struct openconf_error {
     size_t line;
     size_t column;
-    openconf_error_code code;
+    enum openconf_error_code code;
     char message[160];
-} openconf_error;
+};
 
-typedef enum {
+enum openconf_duplicate_policy {
     OPENCONF_DUPLICATES_ERROR = 0,
     OPENCONF_DUPLICATES_LAST_WINS = 1
-} openconf_duplicate_policy;
+};
 
-typedef struct {
-    openconf_duplicate_policy duplicate_policy;
-} openconf_options;
+struct openconf_options {
+    enum openconf_duplicate_policy duplicate_policy;
+};
 
 /*
  * Parses size bytes from data as a strict INI document. data may be NULL only
@@ -67,13 +67,13 @@ typedef struct {
  * themselves before parsing, because the document is built in memory and the
  * input size is not checked against any maximum.
  */
-openconf_status openconf_parse(const char *data, size_t size,
-                               const openconf_options *options,
-                               openconf_document **out_document,
-                               openconf_error *out_error);
+enum openconf_status openconf_parse(const char *data, size_t size,
+                               const struct openconf_options *options,
+                               struct openconf_document **out_document,
+                               struct openconf_error *out_error);
 
 /* Frees a document and every owned string. Passing NULL is allowed. */
-void openconf_destroy(openconf_document *document);
+void openconf_destroy(struct openconf_document *document);
 
 /*
  * Looks up key in section and stores a borrowed value pointer in *out_value.
@@ -93,12 +93,12 @@ void openconf_destroy(openconf_document *document);
  * must escape such values before printing them or passing them to another
  * system.
  */
-openconf_status openconf_get(const openconf_document *document,
+enum openconf_status openconf_get(const struct openconf_document *document,
                              const char *section, const char *key,
                              const char **out_value);
 
 /* Returns the number of effective entries, or 0 when document is NULL. */
-size_t openconf_entry_count(const openconf_document *document);
+size_t openconf_entry_count(const struct openconf_document *document);
 
 /*
  * Visits one effective entry. section, key, and value are borrowed strings
@@ -114,14 +114,14 @@ typedef void (*openconf_visit_fn)(const char *section, const char *key,
  * passed through unchanged and may be NULL. Returns OC_INVALID_ARGUMENT when
  * document or visit is NULL.
  */
-openconf_status openconf_foreach(const openconf_document *document,
+enum openconf_status openconf_foreach(const struct openconf_document *document,
                                  openconf_visit_fn visit, void *context);
 
 /* Returns a stable static description of a status value. */
-const char *openconf_status_string(openconf_status status);
+const char *openconf_status_string(enum openconf_status status);
 
 /* Returns a stable static description of an error code value. */
-const char *openconf_error_code_string(openconf_error_code code);
+const char *openconf_error_code_string(enum openconf_error_code code);
 
 #ifdef __cplusplus
 }
