@@ -494,7 +494,8 @@ static enum openconf_status parse_entry(struct oc_parser *parser,
 
     size_t key_column = key_offset - line_start + 1u;
     int entry_index = 0;
-    enum hm_status lookup_status = hm_get(document->index, lookup, &entry_index);
+    enum hm_status lookup_status =
+        hm_get(document->index, lookup, &entry_index);
 
     if (lookup_status == HM_OK) {
         if (entry_index < 0 || (size_t)entry_index >= document->count) {
@@ -846,7 +847,8 @@ enum openconf_status openconf_get(const struct openconf_document *document,
     }
 
     int entry_index = 0;
-    enum hm_status lookup_status = hm_get(document->index, lookup, &entry_index);
+    enum hm_status lookup_status =
+        hm_get(document->index, lookup, &entry_index);
     free_lookup_key(lookup, lookup_allocated);
 
     if (lookup_status == HM_NOT_FOUND) {
