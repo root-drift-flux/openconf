@@ -17,11 +17,11 @@ option(OPENCONF_BUILD_STRESS "Build the large generated-document stress test" OF
 option(OPENCONF_BUILD_BENCHMARKS "Build the benchmark runner" OFF)
 option(OPENCONF_BUILD_FUZZER "Build the libFuzzer harness (requires Clang)" OFF)
 option(OPENCONF_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-option(OPENCONF_FETCH_OPENHASH "Fetch openhash v1.1.0 when no installed openhash 1.1 package is found" ON)
+option(OPENCONF_FETCH_OPENHASH "Fetch openhash v2.0.0 when no installed openhash 2.0 package is found" ON)
 
 set(OPENCONF_OPENHASH_GIT_URL "https://github.com/root-drift-flux/openhash.git")
-# Full commit of the openhash v1.1.0 tag. Fetching by SHA pins the exact source.
-set(OPENCONF_OPENHASH_GIT_TAG "5dabf56b334e9f6a5704057813d826f7d6095121") # v1.1.0
+# Full commit of the openhash v2.0.0 code. Fetching by SHA pins the exact source.
+set(OPENCONF_OPENHASH_GIT_TAG "f6d915ebad7bccf6e2bd7a6bc34bc063d9936117") # v2.0.0
 
 # Source tree of openhash, needed only by the allocation-failure test and the
 # fuzzer, which compile openhash source with test hooks or sanitizers. Left
@@ -47,22 +47,22 @@ function(openconf_enable_warnings target)
     endif()
 endfunction()
 
-# Dependency on the openhash 1.1 package (v1.1.0). An installed package is
+# Dependency on the openhash 2.0 package (v2.0.0). An installed package is
 # preferred.
-find_package(openhash 1.1 CONFIG QUIET)
+find_package(openhash 2.0 CONFIG QUIET)
 
 # An older installed openhash is refused, even when fetching is enabled, so
 # that an old copy cannot be used by accident.
 if(NOT openhash_FOUND)
     find_package(openhash CONFIG QUIET)
-    if(openhash_FOUND AND openhash_VERSION VERSION_LESS 1.1)
-        message(FATAL_ERROR "openhash ${openhash_VERSION} is installed, but openconf needs openhash 1.1. Install openhash 1.1, or remove the old package from CMAKE_PREFIX_PATH.")
+    if(openhash_FOUND AND openhash_VERSION VERSION_LESS 2.0)
+        message(FATAL_ERROR "openhash ${openhash_VERSION} is installed, but openconf needs openhash 2.0. Install openhash 2.0, or remove the old package from CMAKE_PREFIX_PATH.")
     endif()
 endif()
 
 if(NOT openhash_FOUND)
     if(NOT OPENCONF_FETCH_OPENHASH)
-        message(FATAL_ERROR "openhash 1.1 was not found. Install it, set CMAKE_PREFIX_PATH, or enable OPENCONF_FETCH_OPENHASH.")
+        message(FATAL_ERROR "openhash 2.0 was not found. Install it, set CMAKE_PREFIX_PATH, or enable OPENCONF_FETCH_OPENHASH.")
     endif()
     # Options of the fetched project are set as normal variables so that the
     # cache of the consuming build is not changed.

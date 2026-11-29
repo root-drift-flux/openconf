@@ -494,7 +494,7 @@ static enum openconf_status parse_entry(struct oc_parser *parser,
 
     size_t key_column = key_offset - line_start + 1u;
     int entry_index = 0;
-    hm_status lookup_status = hm_get(document->index, lookup, &entry_index);
+    enum hm_status lookup_status = hm_get(document->index, lookup, &entry_index);
 
     if (lookup_status == HM_OK) {
         if (entry_index < 0 || (size_t)entry_index >= document->count) {
@@ -575,7 +575,7 @@ static enum openconf_status parse_entry(struct oc_parser *parser,
     key_copy[key_len] = '\0';
 
     int new_index = (int)document->count;
-    hm_status put_status = hm_put(document->index, lookup, new_index);
+    enum hm_status put_status = hm_put(document->index, lookup, new_index);
     if (put_status != HM_OK) {
         OC_FREE(section_copy);
         OC_FREE(key_copy);
@@ -846,7 +846,7 @@ enum openconf_status openconf_get(const struct openconf_document *document,
     }
 
     int entry_index = 0;
-    hm_status lookup_status = hm_get(document->index, lookup, &entry_index);
+    enum hm_status lookup_status = hm_get(document->index, lookup, &entry_index);
     free_lookup_key(lookup, lookup_allocated);
 
     if (lookup_status == HM_NOT_FOUND) {
