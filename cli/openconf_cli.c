@@ -61,7 +61,8 @@ static void cli_usage_error(const struct openconf_cli_io *io,
 {
     if (io->err != NULL) {
         fprintf(io->err, "openconf-check: %s\n", message);
-        fputs(cli_usage_text, io->err);
+        /* The exit status is already 2, so a failed write changes nothing. */
+        openconf_cli_print_usage(io->err);
     }
 }
 

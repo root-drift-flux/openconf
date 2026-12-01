@@ -199,7 +199,21 @@ static void test_argument_errors(const char *dir)
     int status =
         run_cli(&fs, dir, 1, no_args, out, sizeof(out), err, sizeof(err));
     CHECK(status == 2);
-    CHECK(starts_with(err, "openconf-check: no input files\n"));
+    /* The message and the full usage text, exactly as written to stderr. */
+    CHECK(
+        strcmp(err,
+               "openconf-check: no input files\n"
+               "Usage: openconf-check [--allow-duplicates] FILE [FILE...]\n"
+               "\n"
+               "Strictly parse and validate INI configuration files.\n"
+               "Use - for standard input; it may appear at most once.\n"
+               "\n"
+               "Options:\n"
+               "  --allow-duplicates  later duplicate keys replace earlier "
+               "values\n"
+               "  --help              print this help and exit\n"
+               "  --version           print version information and exit\n") ==
+        0);
     CHECK(out[0] == '\0');
 
     char *unknown[] = { "openconf-check", "--bogus", "good.ini", NULL };
