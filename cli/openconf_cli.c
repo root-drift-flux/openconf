@@ -172,6 +172,16 @@ int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
             if (exit_status < 2) {
                 exit_status = 2;
             }
+            /*
+             * Free whatever the reader stored before failing, so a reader that
+             * breaks the contract cannot leak or leave a stale pointer for the
+             * next input.
+             */
+            if (data != NULL) {
+                io->free_buffer(io->context, data);
+                data = NULL;
+                size = 0;
+            }
             continue;
         }
 

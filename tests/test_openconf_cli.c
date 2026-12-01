@@ -678,6 +678,71 @@ static void test_parse_out_of_memory_exits_2(const char *dir)
     remove(bad_path);
 }
 
+/*
+ * Fails for "leaky.ini" only after storing data, which no reader should do.
+ * The CLI must free that data anyway, so the freed count includes it.
+ */
+static enum openconf_platform_status
+fake_read_sets_then_fails(void *context, const char *path, size_t max_bytes,
+                          unsigned char **out_data, size_t *out_size,
+                          char *error, size_t error_size)
+{
+    if (strcmp(path, "leaky.ini") == 0) {
+        *out_data = copy_bytes("x", 1u);
+        *out_size = 1u;
+        set_message(error, error_size, "failed after storing data");
+        return OPENCONF_PLATFORM_IO_ERROR;
+    }
+    return fake_read_file(context, path, max_bytes, out_data, out_size, error,
+                          error_size);
+}
+
+static void test_reader_failure_frees_stored_data(const char *dir)
+{
+    struct fake_fs fs = {
+        files, sizeof(files) / sizeof(files[0]), 0, "", 0, 0
+    };
+    char out[1024];
+    char err[512];
+    FILE *out_stream = open_scratch(dir, "openconf_cli_out.tmp", "w+b");
+    FILE *err_stream = open_scratch(dir, "openconf_cli_err.tmp", "w+b");
+    CHECK(out_stream != NULL);
+    CHECK(err_stream != NULL);
+    if (out_stream == NULL || err_stream == NULL) {
+        if (out_stream != NULL) {
+            fclose(out_stream);
+        }
+        if (err_stream != NULL) {
+            fclose(err_stream);
+        }
+        return;
+    }
+
+    struct openconf_cli_io io;
+    io.context = &fs;
+    io.read_file = fake_read_sets_then_fails;
+    io.read_stdin = fake_read_stdin;
+    io.free_buffer = fake_free_buffer;
+    io.max_input_bytes = OPENCONF_CLI_MAX_INPUT_BYTES;
+    io.out = out_stream;
+    io.err = err_stream;
+
+    char *argv_list[] = { "openconf-check", "leaky.ini", "good.ini", NULL };
+    int status = openconf_cli_main(3, argv_list, &io);
+    read_scratch(out_stream, out, sizeof(out));
+    read_scratch(err_stream, err, sizeof(err));
+    fclose(out_stream);
+    fclose(err_stream);
+    remove_scratch(dir, "openconf_cli_out.tmp");
+    remove_scratch(dir, "openconf_cli_err.tmp");
+
+    CHECK(status == 2);
+    CHECK(out[0] == '\0');
+    CHECK(strcmp(err, "leaky.ini: error: failed after storing data\n") == 0);
+    /* The failed reader's buffer and the one stored for good.ini. */
+    CHECK(fs.buffers_freed == 2);
+}
+
 static void test_stdin(const char *dir)
 {
     struct fake_fs fs = { files, sizeof(files) / sizeof(files[0]),
@@ -756,6 +821,7 @@ int main(int argc, char **argv)
     test_error_order_both_ways(dir);
     test_write_failures_exit_2(dir);
     test_read_error_is_per_input(dir);
+    test_reader_failure_frees_stored_data(dir);
     test_display_names_are_escaped(dir);
     test_syntax_error_name_is_escaped(dir);
     test_input_limit_with_real_files(dir);
