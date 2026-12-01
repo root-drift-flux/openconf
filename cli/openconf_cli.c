@@ -188,7 +188,6 @@ int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
 
         struct openconf_document *document = NULL;
         struct openconf_error parse_error;
-        memset(&parse_error, 0, sizeof(parse_error));
         enum openconf_status parse_status = openconf_parse(
             (const char *)data, size, &options, &document, &parse_error);
 
