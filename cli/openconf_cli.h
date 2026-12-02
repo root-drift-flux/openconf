@@ -50,12 +50,6 @@ struct openconf_cli_io {
  */
 int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io);
 
-/*
- * Prints the usage text to the given stream and flushes it. Returns 0 on
- * success, or -1 when the write or the flush fails. A NULL stream is a no-op.
- */
-int openconf_cli_print_usage(FILE *stream);
-
 #ifdef __cplusplus
 }
 #endif

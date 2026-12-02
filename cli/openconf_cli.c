@@ -25,7 +25,7 @@ static int cli_write_text(FILE *stream, const char *text)
     return 0;
 }
 
-int openconf_cli_print_usage(FILE *stream)
+static int openconf_cli_print_usage(FILE *stream)
 {
     if (stream == NULL) {
         return 0;
