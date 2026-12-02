@@ -130,15 +130,11 @@ static void set_resource_error(struct openconf_error *error,
 static void set_invalid_byte_error(struct openconf_error *error, size_t line,
                                    size_t column, unsigned char byte)
 {
-    if (error == NULL) {
-        return;
+    set_error(error, line, column, OC_ERROR_INVALID_BYTE, NULL);
+    if (error != NULL) {
+        snprintf(error->message, sizeof(error->message), "invalid byte 0x%02X",
+                 (unsigned int)byte);
     }
-    memset(error, 0, sizeof(*error));
-    error->line = line;
-    error->column = column;
-    error->code = OC_ERROR_INVALID_BYTE;
-    snprintf(error->message, sizeof(error->message), "invalid byte 0x%02X",
-             (unsigned int)byte);
 }
 
 static int is_whitespace(char byte)
