@@ -66,6 +66,12 @@ static void cli_usage_error(const struct openconf_cli_io *io,
     }
 }
 
+/* An argument that starts with '-' and is longer than one byte is an option. */
+static int cli_is_option(const char *argument)
+{
+    return argument[0] == '-' && argument[1] != '\0';
+}
+
 int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
 {
     if (io == NULL) {
@@ -85,15 +91,17 @@ int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
 
     for (int i = 1; i < argc; i++) {
         const char *argument = argv[i];
-        if (strcmp(argument, "--help") == 0) {
-            help_requested = 1;
-        } else if (strcmp(argument, "--version") == 0) {
-            version_requested = 1;
-        } else if (strcmp(argument, "--allow-duplicates") == 0) {
-            allow_duplicates = 1;
-        } else if (argument[0] == '-' && argument[1] != '\0') {
-            error_message = "unknown option";
-            break;
+        if (cli_is_option(argument)) {
+            if (strcmp(argument, "--help") == 0) {
+                help_requested = 1;
+            } else if (strcmp(argument, "--version") == 0) {
+                version_requested = 1;
+            } else if (strcmp(argument, "--allow-duplicates") == 0) {
+                allow_duplicates = 1;
+            } else {
+                error_message = "unknown option";
+                break;
+            }
         } else {
             if (argument[0] == '-' && argument[1] == '\0') {
                 stdin_count++;
@@ -139,12 +147,7 @@ int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
 
     for (int i = 1; i < argc; i++) {
         const char *argument = argv[i];
-        if (strcmp(argument, "--help") == 0 ||
-            strcmp(argument, "--version") == 0 ||
-            strcmp(argument, "--allow-duplicates") == 0) {
-            continue;
-        }
-        if (argument[0] == '-' && argument[1] != '\0') {
+        if (cli_is_option(argument)) {
             continue;
         }
 
