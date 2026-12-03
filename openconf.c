@@ -238,163 +238,188 @@ static void free_lookup_key(char *lookup, int allocated)
     }
 }
 
-static enum openconf_status parse_value(struct oc_parser *parser,
-                                        size_t line_start, size_t line_end,
-                                        size_t line_number, size_t value_start,
-                                        char **out_value)
+/*
+ * Skips spaces and tabs from pos up to end and returns the new position.
+ */
+static size_t skip_space(const char *data, size_t pos, size_t end)
+{
+    while (pos < end && is_whitespace(data[pos]))
+        pos++;
+    return pos;
+}
+
+/*
+ * Decodes the escape sequence whose backslash sits at *pos in [line_start,
+ * line_end). Stores the decoded byte in *decoded and moves *pos past the
+ * sequence. A bad sequence fills the error at the backslash column and
+ * returns OC_SYNTAX_ERROR.
+ */
+static enum openconf_status parse_escape(struct oc_parser *parser,
+                                         size_t line_start, size_t line_end,
+                                         size_t line_number, size_t *pos,
+                                         unsigned char *decoded)
 {
     const char *data = parser->data;
     struct openconf_error *error = parser->error;
-    size_t pos = value_start;
+    size_t column = *pos - line_start + 1u;
+    unsigned char escape;
 
-    while (pos < line_end && is_whitespace(data[pos])) {
-        pos++;
-    }
-
-    if (pos == line_end) {
-        char *value = OC_MALLOC(1u);
-        if (value == NULL) {
-            set_resource_error(error, "out of memory");
-            return OC_OUT_OF_MEMORY;
-        }
-        value[0] = '\0';
-        *out_value = value;
-        return OC_OK;
-    }
-
-    if (data[pos] == '"') {
-        size_t open = pos;
-        size_t content_capacity = line_end - (open + 1u);
-        if (content_capacity > SIZE_MAX - 1u) {
-            set_resource_error(error, "out of memory");
-            return OC_OUT_OF_MEMORY;
-        }
-        char *buffer = OC_MALLOC(content_capacity + 1u);
-        if (buffer == NULL) {
-            set_resource_error(error, "out of memory");
-            return OC_OUT_OF_MEMORY;
-        }
-
-        size_t out_len = 0;
-        size_t i = open + 1u;
-
-        while (i < line_end) {
-            unsigned char byte = (unsigned char)data[i];
-
-            if (byte == '"') {
-                size_t after = i + 1u;
-                while (after < line_end && is_whitespace(data[after])) {
-                    after++;
-                }
-                if (after < line_end) {
-                    set_error(error, line_number, after - line_start + 1u,
-                              OC_ERROR_INVALID_VALUE,
-                              "unexpected characters after closing quote");
-                    OC_FREE(buffer);
-                    return OC_SYNTAX_ERROR;
-                }
-                buffer[out_len] = '\0';
-                *out_value = buffer;
-                return OC_OK;
-            }
-
-            if (byte == '\\') {
-                size_t backslash = i;
-                size_t backslash_column = backslash - line_start + 1u;
-                i++;
-                if (i >= line_end) {
-                    set_error(error, line_number, backslash_column,
-                              OC_ERROR_INVALID_ESCAPE,
-                              "incomplete escape sequence");
-                    OC_FREE(buffer);
-                    return OC_SYNTAX_ERROR;
-                }
-                unsigned char escape = (unsigned char)data[i];
-                i++;
-                unsigned char decoded = 0;
-
-                switch (escape) {
-                case '\\':
-                    decoded = '\\';
-                    break;
-                case '"':
-                    decoded = '"';
-                    break;
-                case 'n':
-                    decoded = '\n';
-                    break;
-                case 'r':
-                    decoded = '\r';
-                    break;
-                case 't':
-                    decoded = '\t';
-                    break;
-                case 'x': {
-                    if (i + 1u >= line_end) {
-                        set_error(error, line_number, backslash_column,
-                                  OC_ERROR_INVALID_ESCAPE,
-                                  "incomplete hexadecimal escape");
-                        OC_FREE(buffer);
-                        return OC_SYNTAX_ERROR;
-                    }
-                    int high = hex_value((unsigned char)data[i]);
-                    int low = hex_value((unsigned char)data[i + 1u]);
-                    if (high < 0 || low < 0) {
-                        set_error(error, line_number, backslash_column,
-                                  OC_ERROR_INVALID_ESCAPE,
-                                  "invalid hexadecimal escape");
-                        OC_FREE(buffer);
-                        return OC_SYNTAX_ERROR;
-                    }
-                    unsigned int value =
-                        ((unsigned int)high << 4u) | (unsigned int)low;
-                    if (value == 0u) {
-                        set_error(error, line_number, backslash_column,
-                                  OC_ERROR_INVALID_ESCAPE,
-                                  "escape decodes to NUL");
-                        OC_FREE(buffer);
-                        return OC_SYNTAX_ERROR;
-                    }
-                    decoded = (unsigned char)value;
-                    i += 2u;
-                    break;
-                }
-                default:
-                    set_error(error, line_number, backslash_column,
-                              OC_ERROR_INVALID_ESCAPE,
-                              "invalid escape sequence");
-                    OC_FREE(buffer);
-                    return OC_SYNTAX_ERROR;
-                }
-
-                buffer[out_len++] = (char)decoded;
-                continue;
-            }
-
-            if (byte == '\t') {
-                set_error(error, line_number, i - line_start + 1u,
-                          OC_ERROR_INVALID_VALUE, "raw tab in quoted value");
-                OC_FREE(buffer);
-                return OC_SYNTAX_ERROR;
-            }
-
-            buffer[out_len++] = (char)byte;
-            i++;
-        }
-
-        set_error(error, line_number, open - line_start + 1u,
-                  OC_ERROR_INVALID_VALUE, "unterminated quoted value");
-        OC_FREE(buffer);
+    (*pos)++;
+    if (*pos >= line_end) {
+        set_error(error, line_number, column, OC_ERROR_INVALID_ESCAPE,
+                  "incomplete escape sequence");
         return OC_SYNTAX_ERROR;
     }
+    escape = (unsigned char)data[*pos];
+    (*pos)++;
 
-    size_t end = line_end;
-    while (end > pos && is_whitespace(data[end - 1u])) {
-        end--;
+    switch (escape) {
+    case '\\':
+        *decoded = '\\';
+        return OC_OK;
+    case '"':
+        *decoded = '"';
+        return OC_OK;
+    case 'n':
+        *decoded = '\n';
+        return OC_OK;
+    case 'r':
+        *decoded = '\r';
+        return OC_OK;
+    case 't':
+        *decoded = '\t';
+        return OC_OK;
+    case 'x': {
+        int high;
+        int low;
+        unsigned int value;
+
+        if (*pos + 1u >= line_end) {
+            set_error(error, line_number, column, OC_ERROR_INVALID_ESCAPE,
+                      "incomplete hexadecimal escape");
+            return OC_SYNTAX_ERROR;
+        }
+        high = hex_value((unsigned char)data[*pos]);
+        low = hex_value((unsigned char)data[*pos + 1u]);
+        if (high < 0 || low < 0) {
+            set_error(error, line_number, column, OC_ERROR_INVALID_ESCAPE,
+                      "invalid hexadecimal escape");
+            return OC_SYNTAX_ERROR;
+        }
+        value = ((unsigned int)high << 4u) | (unsigned int)low;
+        if (value == 0u) {
+            set_error(error, line_number, column, OC_ERROR_INVALID_ESCAPE,
+                      "escape decodes to NUL");
+            return OC_SYNTAX_ERROR;
+        }
+        *decoded = (unsigned char)value;
+        *pos += 2u;
+        return OC_OK;
     }
+    default:
+        set_error(error, line_number, column, OC_ERROR_INVALID_ESCAPE,
+                  "invalid escape sequence");
+        return OC_SYNTAX_ERROR;
+    }
+}
+
+/*
+ * Parses the quoted value whose opening quote sits at open in [line_start,
+ * line_end). On success stores a malloc allocated NUL-terminated string in
+ * *out_value. A bad value fills the error and returns OC_SYNTAX_ERROR; an
+ * allocation failure returns OC_OUT_OF_MEMORY.
+ */
+static enum openconf_status parse_quoted_value(struct oc_parser *parser,
+                                               size_t line_start,
+                                               size_t line_end,
+                                               size_t line_number, size_t open,
+                                               char **out_value)
+{
+    const char *data = parser->data;
+    struct openconf_error *error = parser->error;
+    size_t content_capacity = line_end - (open + 1u);
+    char *buffer;
+    size_t out_len = 0;
+    size_t i;
+
+    if (content_capacity > SIZE_MAX - 1u) {
+        set_resource_error(error, "out of memory");
+        return OC_OUT_OF_MEMORY;
+    }
+    buffer = OC_MALLOC(content_capacity + 1u);
+    if (buffer == NULL) {
+        set_resource_error(error, "out of memory");
+        return OC_OUT_OF_MEMORY;
+    }
+
+    i = open + 1u;
+    while (i < line_end) {
+        unsigned char byte = (unsigned char)data[i];
+        unsigned char decoded;
+
+        if (byte == '"') {
+            size_t after = skip_space(data, i + 1u, line_end);
+
+            if (after < line_end) {
+                set_error(error, line_number, after - line_start + 1u,
+                          OC_ERROR_INVALID_VALUE,
+                          "unexpected characters after closing quote");
+                goto fail;
+            }
+            buffer[out_len] = '\0';
+            *out_value = buffer;
+            return OC_OK;
+        }
+
+        if (byte == '\\') {
+            if (parse_escape(parser, line_start, line_end, line_number, &i,
+                             &decoded) != OC_OK)
+                goto fail;
+            buffer[out_len++] = (char)decoded;
+            continue;
+        }
+
+        if (byte == '\t') {
+            set_error(error, line_number, i - line_start + 1u,
+                      OC_ERROR_INVALID_VALUE, "raw tab in quoted value");
+            goto fail;
+        }
+
+        buffer[out_len++] = (char)byte;
+        i++;
+    }
+
+    set_error(error, line_number, open - line_start + 1u,
+              OC_ERROR_INVALID_VALUE, "unterminated quoted value");
+
+fail:
+    OC_FREE(buffer);
+    return OC_SYNTAX_ERROR;
+}
+
+/*
+ * Parses the unquoted value at pos in [line_start, line_end), trimming
+ * trailing whitespace. On success stores a malloc allocated string in
+ * *out_value.
+ */
+static enum openconf_status parse_unquoted_value(struct oc_parser *parser,
+                                                 size_t line_start,
+                                                 size_t line_end,
+                                                 size_t line_number, size_t pos,
+                                                 char **out_value)
+{
+    const char *data = parser->data;
+    struct openconf_error *error = parser->error;
+    size_t end = line_end;
+    size_t length;
+    char *value;
+
+    while (end > pos && is_whitespace(data[end - 1u]))
+        end--;
 
     for (size_t i = pos; i < end; i++) {
         unsigned char byte = (unsigned char)data[i];
+
         if (byte == '"') {
             set_error(error, line_number, i - line_start + 1u,
                       OC_ERROR_INVALID_VALUE, "double quote in unquoted value");
@@ -407,22 +432,52 @@ static enum openconf_status parse_value(struct oc_parser *parser,
         }
     }
 
-    size_t length = end - pos;
+    length = end - pos;
     if (length > SIZE_MAX - 1u) {
         set_resource_error(error, "out of memory");
         return OC_OUT_OF_MEMORY;
     }
-    char *value = OC_MALLOC(length + 1u);
+    value = OC_MALLOC(length + 1u);
     if (value == NULL) {
         set_resource_error(error, "out of memory");
         return OC_OUT_OF_MEMORY;
     }
-    if (length > 0) {
+    if (length > 0)
         memcpy(value, data + pos, length);
-    }
     value[length] = '\0';
     *out_value = value;
     return OC_OK;
+}
+
+/*
+ * Parses the value part of an entry line, from value_start to line_end.
+ * Stores a malloc allocated NUL-terminated string in *out_value.
+ */
+static enum openconf_status parse_value(struct oc_parser *parser,
+                                        size_t line_start, size_t line_end,
+                                        size_t line_number, size_t value_start,
+                                        char **out_value)
+{
+    const char *data = parser->data;
+    size_t pos = skip_space(data, value_start, line_end);
+
+    if (pos == line_end) {
+        char *value = OC_MALLOC(1u);
+
+        if (value == NULL) {
+            set_resource_error(parser->error, "out of memory");
+            return OC_OUT_OF_MEMORY;
+        }
+        value[0] = '\0';
+        *out_value = value;
+        return OC_OK;
+    }
+
+    if (data[pos] == '"')
+        return parse_quoted_value(parser, line_start, line_end, line_number,
+                                  pos, out_value);
+    return parse_unquoted_value(parser, line_start, line_end, line_number, pos,
+                                out_value);
 }
 
 static enum openconf_status
