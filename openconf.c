@@ -329,11 +329,9 @@ static enum openconf_status parse_escape(struct oc_parser *parser,
  * *out_value. A bad value fills the error and returns OC_SYNTAX_ERROR; an
  * allocation failure returns OC_OUT_OF_MEMORY.
  */
-static enum openconf_status parse_quoted_value(struct oc_parser *parser,
-                                               size_t line_start,
-                                               size_t line_end,
-                                               size_t line_number, size_t open,
-                                               char **out_value)
+static enum openconf_status
+parse_quoted_value(struct oc_parser *parser, size_t line_start, size_t line_end,
+                   size_t line_number, size_t open, char **out_value)
 {
     const char *data = parser->data;
     struct openconf_error *error = parser->error;
@@ -515,6 +513,79 @@ ensure_entry_capacity(struct openconf_document *document)
     return OC_OK;
 }
 
+/*
+ * Appends value as a new entry under lookup, copying section and key into
+ * the document. The entry takes ownership of value. lookup stays owned by
+ * the caller. On failure the error is filled and value is left for the
+ * caller to free.
+ */
+static enum openconf_status
+append_entry(struct oc_parser *parser, const char *lookup, const char *section,
+             size_t section_len, const char *key, size_t key_len,
+             size_t line_number, char *value)
+{
+    struct openconf_error *error = parser->error;
+    struct openconf_document *document = parser->document;
+    char *section_copy;
+    char *key_copy;
+    struct oc_entry *entry;
+    enum hm_status put_status;
+    int new_index;
+
+    if (document->count >= oc_entry_limit()) {
+        set_resource_error(error, "entry count limit exceeded");
+        return OC_OUT_OF_MEMORY;
+    }
+    if (ensure_entry_capacity(document) != OC_OK) {
+        set_resource_error(error, "out of memory");
+        return OC_OUT_OF_MEMORY;
+    }
+    if (section_len > SIZE_MAX - 1u || key_len > SIZE_MAX - 1u) {
+        set_resource_error(error, "out of memory");
+        return OC_OUT_OF_MEMORY;
+    }
+
+    section_copy = OC_MALLOC(section_len + 1u);
+    if (section_copy == NULL) {
+        set_resource_error(error, "out of memory");
+        return OC_OUT_OF_MEMORY;
+    }
+    if (section_len > 0)
+        memcpy(section_copy, section, section_len);
+    section_copy[section_len] = '\0';
+
+    key_copy = OC_MALLOC(key_len + 1u);
+    if (key_copy == NULL) {
+        OC_FREE(section_copy);
+        set_resource_error(error, "out of memory");
+        return OC_OUT_OF_MEMORY;
+    }
+    if (key_len > 0)
+        memcpy(key_copy, key, key_len);
+    key_copy[key_len] = '\0';
+
+    new_index = (int)document->count;
+    put_status = hm_put(document->index, lookup, new_index);
+    if (put_status != HM_OK) {
+        OC_FREE(section_copy);
+        OC_FREE(key_copy);
+        set_resource_error(error, "out of memory");
+        return OC_OUT_OF_MEMORY;
+    }
+
+    entry = &document->entries[document->count];
+    entry->section = section_copy;
+    entry->key = key_copy;
+    entry->value = value;
+    entry->line = line_number;
+    document->count++;
+    return OC_OK;
+}
+
+/*
+ * Parses one entry line and stores it. value is freed on any failure and
+ * owned by the document on success.
+ */
 static enum openconf_status parse_entry(struct oc_parser *parser,
                                         size_t line_start, size_t line_end,
                                         size_t line_number, const char *section,
@@ -525,126 +596,66 @@ static enum openconf_status parse_entry(struct oc_parser *parser,
     struct openconf_document *document = parser->document;
     const char *key = parser->data + key_offset;
     char *value = NULL;
-
-    enum openconf_status status = parse_value(parser, line_start, line_end,
-                                              line_number, value_start, &value);
-    if (status != OC_OK) {
-        return status;
-    }
-
     char stack_key[OC_LOOKUP_STACK_SIZE];
     char *lookup = NULL;
     int lookup_allocated = 0;
+    enum openconf_status status;
+    int entry_index = 0;
+    enum hm_status lookup_status;
+
+    status = parse_value(parser, line_start, line_end, line_number, value_start,
+                         &value);
+    if (status != OC_OK)
+        goto out;
+
     status = build_lookup_key(section, section_len, key, key_len, stack_key,
                               sizeof(stack_key), &lookup, &lookup_allocated);
     if (status != OC_OK) {
-        OC_FREE(value);
         set_resource_error(error, "out of memory");
-        return status;
+        goto out;
     }
 
-    size_t key_column = key_offset - line_start + 1u;
-    int entry_index = 0;
-    enum hm_status lookup_status =
-        hm_get(document->index, lookup, &entry_index);
+    lookup_status = hm_get(document->index, lookup, &entry_index);
 
     if (lookup_status == HM_OK) {
-        if (entry_index < 0 || (size_t)entry_index >= document->count) {
-            free_lookup_key(lookup, lookup_allocated);
-            OC_FREE(value);
-            set_resource_error(error, "internal index error");
-            return OC_OUT_OF_MEMORY;
-        }
+        size_t index;
 
-        size_t index = (size_t)entry_index;
+        if (entry_index < 0 || (size_t)entry_index >= document->count) {
+            set_resource_error(error, "internal index error");
+            status = OC_OUT_OF_MEMORY;
+            goto out;
+        }
+        index = (size_t)entry_index;
         if (parser->duplicate_policy == OPENCONF_DUPLICATES_ERROR) {
-            free_lookup_key(lookup, lookup_allocated);
-            OC_FREE(value);
-            set_error(error, line_number, key_column, OC_ERROR_DUPLICATE_KEY,
-                      "duplicate key");
-            return OC_DUPLICATE_KEY;
+            set_error(error, line_number, key_offset - line_start + 1u,
+                      OC_ERROR_DUPLICATE_KEY, "duplicate key");
+            status = OC_DUPLICATE_KEY;
+            goto out;
         }
 
         OC_FREE(document->entries[index].value);
         document->entries[index].value = value;
         document->entries[index].line = line_number;
-        free_lookup_key(lookup, lookup_allocated);
-        return OC_OK;
+        value = NULL;
+        status = OC_OK;
+        goto out;
     }
 
     if (lookup_status != HM_NOT_FOUND) {
-        free_lookup_key(lookup, lookup_allocated);
-        OC_FREE(value);
         set_resource_error(error, "out of memory");
-        return OC_OUT_OF_MEMORY;
+        status = OC_OUT_OF_MEMORY;
+        goto out;
     }
 
-    if (document->count >= oc_entry_limit()) {
-        free_lookup_key(lookup, lookup_allocated);
-        OC_FREE(value);
-        set_resource_error(error, "entry count limit exceeded");
-        return OC_OUT_OF_MEMORY;
-    }
+    status = append_entry(parser, lookup, section, section_len, key, key_len,
+                          line_number, value);
+    if (status == OC_OK)
+        value = NULL;
 
-    status = ensure_entry_capacity(document);
-    if (status != OC_OK) {
-        free_lookup_key(lookup, lookup_allocated);
-        OC_FREE(value);
-        set_resource_error(error, "out of memory");
-        return status;
-    }
-
-    if (section_len > SIZE_MAX - 1u || key_len > SIZE_MAX - 1u) {
-        free_lookup_key(lookup, lookup_allocated);
-        OC_FREE(value);
-        set_resource_error(error, "out of memory");
-        return OC_OUT_OF_MEMORY;
-    }
-
-    char *section_copy = OC_MALLOC(section_len + 1u);
-    if (section_copy == NULL) {
-        free_lookup_key(lookup, lookup_allocated);
-        OC_FREE(value);
-        set_resource_error(error, "out of memory");
-        return OC_OUT_OF_MEMORY;
-    }
-    if (section_len > 0) {
-        memcpy(section_copy, section, section_len);
-    }
-    section_copy[section_len] = '\0';
-
-    char *key_copy = OC_MALLOC(key_len + 1u);
-    if (key_copy == NULL) {
-        OC_FREE(section_copy);
-        free_lookup_key(lookup, lookup_allocated);
-        OC_FREE(value);
-        set_resource_error(error, "out of memory");
-        return OC_OUT_OF_MEMORY;
-    }
-    if (key_len > 0) {
-        memcpy(key_copy, key, key_len);
-    }
-    key_copy[key_len] = '\0';
-
-    int new_index = (int)document->count;
-    enum hm_status put_status = hm_put(document->index, lookup, new_index);
-    if (put_status != HM_OK) {
-        OC_FREE(section_copy);
-        OC_FREE(key_copy);
-        free_lookup_key(lookup, lookup_allocated);
-        OC_FREE(value);
-        set_resource_error(error, "out of memory");
-        return OC_OUT_OF_MEMORY;
-    }
-
-    struct oc_entry *entry = &document->entries[document->count];
-    entry->section = section_copy;
-    entry->key = key_copy;
-    entry->value = value;
-    entry->line = line_number;
-    document->count++;
+out:
     free_lookup_key(lookup, lookup_allocated);
-    return OC_OK;
+    OC_FREE(value);
+    return status;
 }
 
 /*
@@ -678,8 +689,7 @@ static enum openconf_status parse_section(struct oc_parser *parser,
     while (scan < line_end && data[scan] != ']') {
         if (!is_name_char((unsigned char)data[scan])) {
             set_error(error, line_number, scan - line_start + 1u,
-                      OC_ERROR_SECTION_NAME,
-                      "invalid section name character");
+                      OC_ERROR_SECTION_NAME, "invalid section name character");
             return OC_SYNTAX_ERROR;
         }
         scan++;
