@@ -647,85 +647,89 @@ static enum openconf_status parse_entry(struct oc_parser *parser,
     return OC_OK;
 }
 
-static enum openconf_status parse_line(struct oc_parser *parser,
-                                       size_t line_start, size_t line_end,
-                                       size_t line_number, const char **section,
-                                       size_t *section_len)
+/*
+ * Parses a section header line. pos names the '['. On success *section and
+ * *section_len name the new section.
+ */
+static enum openconf_status parse_section(struct oc_parser *parser,
+                                          size_t line_start, size_t line_end,
+                                          size_t line_number, size_t pos,
+                                          const char **section,
+                                          size_t *section_len)
 {
     const char *data = parser->data;
     struct openconf_error *error = parser->error;
-    size_t pos = line_start;
+    size_t name_start = pos + 1u;
+    size_t scan;
+    size_t after;
 
-    while (pos < line_end && is_whitespace(data[pos])) {
-        pos++;
+    if (name_start >= line_end) {
+        set_error(error, line_number, name_start - line_start + 1u,
+                  OC_ERROR_SECTION_NAME, "unterminated section header");
+        return OC_SYNTAX_ERROR;
     }
-    if (pos == line_end) {
-        return OC_OK;
+    if (data[name_start] == ']') {
+        set_error(error, line_number, name_start - line_start + 1u,
+                  OC_ERROR_SECTION_NAME, "empty section name");
+        return OC_SYNTAX_ERROR;
     }
 
-    unsigned char first = (unsigned char)data[pos];
-    if (first == ';' || first == '#') {
-        return OC_OK;
-    }
-
-    if (first == '[') {
-        size_t name_start = pos + 1u;
-        if (name_start >= line_end) {
-            set_error(error, line_number, name_start - line_start + 1u,
-                      OC_ERROR_SECTION_NAME, "unterminated section header");
-            return OC_SYNTAX_ERROR;
-        }
-        if (data[name_start] == ']') {
-            set_error(error, line_number, name_start - line_start + 1u,
-                      OC_ERROR_SECTION_NAME, "empty section name");
-            return OC_SYNTAX_ERROR;
-        }
-
-        size_t scan = name_start;
-        while (scan < line_end && data[scan] != ']') {
-            if (!is_name_char((unsigned char)data[scan])) {
-                set_error(error, line_number, scan - line_start + 1u,
-                          OC_ERROR_SECTION_NAME,
-                          "invalid section name character");
-                return OC_SYNTAX_ERROR;
-            }
-            scan++;
-        }
-        if (scan >= line_end) {
-            set_error(error, line_number, line_end - line_start + 1u,
-                      OC_ERROR_SECTION_NAME, "unterminated section header");
-            return OC_SYNTAX_ERROR;
-        }
-
-        size_t after = scan + 1u;
-        while (after < line_end && is_whitespace(data[after])) {
-            after++;
-        }
-        if (after < line_end) {
-            set_error(error, line_number, after - line_start + 1u,
+    scan = name_start;
+    while (scan < line_end && data[scan] != ']') {
+        if (!is_name_char((unsigned char)data[scan])) {
+            set_error(error, line_number, scan - line_start + 1u,
                       OC_ERROR_SECTION_NAME,
-                      "unexpected characters after section header");
+                      "invalid section name character");
             return OC_SYNTAX_ERROR;
         }
-
-        *section = data + name_start;
-        *section_len = scan - name_start;
-        return OC_OK;
+        scan++;
+    }
+    if (scan >= line_end) {
+        set_error(error, line_number, line_end - line_start + 1u,
+                  OC_ERROR_SECTION_NAME, "unterminated section header");
+        return OC_SYNTAX_ERROR;
     }
 
-    if (!is_name_char(first)) {
+    after = skip_space(data, scan + 1u, line_end);
+    if (after < line_end) {
+        set_error(error, line_number, after - line_start + 1u,
+                  OC_ERROR_SECTION_NAME,
+                  "unexpected characters after section header");
+        return OC_SYNTAX_ERROR;
+    }
+
+    *section = data + name_start;
+    *section_len = scan - name_start;
+    return OC_OK;
+}
+
+/*
+ * Parses a key and value line whose key starts at pos. *section and
+ * *section_len name the section in effect.
+ */
+static enum openconf_status parse_key_value(struct oc_parser *parser,
+                                            size_t line_start, size_t line_end,
+                                            size_t line_number, size_t pos,
+                                            const char **section,
+                                            size_t *section_len)
+{
+    const char *data = parser->data;
+    struct openconf_error *error = parser->error;
+    size_t key_start = pos;
+    size_t scan = pos;
+    size_t key_len;
+    size_t after;
+
+    if (!is_name_char((unsigned char)data[pos])) {
         set_error(error, line_number, pos - line_start + 1u,
                   OC_ERROR_INVALID_KEY, "invalid key");
         return OC_SYNTAX_ERROR;
     }
 
-    size_t key_start = pos;
-    size_t scan = key_start;
-    while (scan < line_end && is_name_char((unsigned char)data[scan])) {
+    while (scan < line_end && is_name_char((unsigned char)data[scan]))
         scan++;
-    }
-    size_t key_len = scan - key_start;
-    size_t after = scan;
+    key_len = scan - key_start;
+    after = scan;
 
     if (after < line_end && !is_whitespace(data[after]) && data[after] != '=') {
         set_error(error, line_number, after - line_start + 1u,
@@ -733,9 +737,7 @@ static enum openconf_status parse_line(struct oc_parser *parser,
         return OC_SYNTAX_ERROR;
     }
 
-    while (after < line_end && is_whitespace(data[after])) {
-        after++;
-    }
+    after = skip_space(data, after, line_end);
     if (after >= line_end) {
         set_error(error, line_number, line_end - line_start + 1u,
                   OC_ERROR_MISSING_EQUALS, "missing '='");
@@ -749,6 +751,32 @@ static enum openconf_status parse_line(struct oc_parser *parser,
 
     return parse_entry(parser, line_start, line_end, line_number, *section,
                        *section_len, key_start, key_len, after + 1u);
+}
+
+/*
+ * Parses one line. A blank line or a comment leaves the section in effect
+ * unchanged.
+ */
+static enum openconf_status parse_line(struct oc_parser *parser,
+                                       size_t line_start, size_t line_end,
+                                       size_t line_number, const char **section,
+                                       size_t *section_len)
+{
+    const char *data = parser->data;
+    size_t pos = skip_space(data, line_start, line_end);
+    unsigned char first;
+
+    if (pos == line_end)
+        return OC_OK;
+
+    first = (unsigned char)data[pos];
+    if (first == ';' || first == '#')
+        return OC_OK;
+    if (first == '[')
+        return parse_section(parser, line_start, line_end, line_number, pos,
+                             section, section_len);
+    return parse_key_value(parser, line_start, line_end, line_number, pos,
+                           section, section_len);
 }
 
 enum openconf_status openconf_parse(const char *data, size_t size,
