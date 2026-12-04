@@ -33,7 +33,11 @@ static int openconf_cli_print_usage(FILE *stream)
     return cli_write_text(stream, cli_usage_text);
 }
 
-static int cli_write_failed(const struct openconf_cli_io *io)
+/*
+ * Reports a failed write on standard error and returns the exit status for
+ * it: an output failure exits 2.
+ */
+static int cli_write_error_exit(const struct openconf_cli_io *io)
 {
     if (io->err != NULL) {
         fputs("openconf-check: write error\n", io->err);
@@ -208,12 +212,12 @@ int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
     }
     if (args.help) {
         if (openconf_cli_print_usage(io->out) != 0)
-            return cli_write_failed(io);
+            return cli_write_error_exit(io);
         return 0;
     }
     if (args.version) {
         if (io->out != NULL && cli_write_text(io->out, "openconf 2.0.0\n") != 0)
-            return cli_write_failed(io);
+            return cli_write_error_exit(io);
         return 0;
     }
     if (args.stdin_count > 1) {
