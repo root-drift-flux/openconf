@@ -789,6 +789,54 @@ static enum openconf_status parse_line(struct oc_parser *parser,
                            section, section_len);
 }
 
+/*
+ * Validates and parses every line of the input from start_offset, tracking
+ * the section in effect. Returns the first error status, or OC_OK.
+ */
+static enum openconf_status parse_lines(struct oc_parser *parser,
+                                        size_t start_offset)
+{
+    const char *data = parser->data;
+    size_t size = parser->size;
+    const char *section = "";
+    size_t section_len = 0;
+    size_t offset = start_offset;
+    size_t line_number = 1;
+    enum openconf_status status;
+
+    while (offset < size) {
+        size_t line_start = offset;
+        size_t line_end = offset;
+        size_t next;
+
+        while (line_end < size && data[line_end] != '\n' &&
+               data[line_end] != '\r')
+            line_end++;
+
+        status = validate_line(data, size, line_start, line_end, line_number,
+                               parser->error);
+        if (status != OC_OK)
+            return status;
+
+        next = line_end;
+        if (next < size) {
+            if (data[next] == '\r')
+                next += 2u;
+            else
+                next += 1u;
+        }
+
+        status = parse_line(parser, line_start, line_end, line_number, &section,
+                            &section_len);
+        if (status != OC_OK)
+            return status;
+
+        offset = next;
+        line_number++;
+    }
+    return OC_OK;
+}
+
 enum openconf_status openconf_parse(const char *data, size_t size,
                                     const struct openconf_options *options,
                                     struct openconf_document **out_document,
@@ -821,7 +869,6 @@ enum openconf_status openconf_parse(const char *data, size_t size,
         start_offset = 3u;
     }
 
-    enum openconf_status status = OC_OK;
     struct openconf_document *document = OC_MALLOC(sizeof(*document));
     if (document == NULL) {
         set_resource_error(out_error, "out of memory");
@@ -843,45 +890,10 @@ enum openconf_status openconf_parse(const char *data, size_t size,
     parser.duplicate_policy = policy;
     parser.error = out_error;
 
-    const char *current_section = "";
-    size_t current_section_len = 0;
-    size_t offset = start_offset;
-    size_t line_number = 1;
-
-    while (offset < size) {
-        size_t line_start = offset;
-        size_t line_end = offset;
-
-        while (line_end < size && data[line_end] != '\n' &&
-               data[line_end] != '\r') {
-            line_end++;
-        }
-
-        status = validate_line(data, size, line_start, line_end, line_number,
-                               out_error);
-        if (status != OC_OK) {
-            openconf_destroy(document);
-            return status;
-        }
-
-        size_t next = line_end;
-        if (next < size) {
-            if (data[next] == '\r') {
-                next += 2u;
-            } else {
-                next += 1u;
-            }
-        }
-
-        status = parse_line(&parser, line_start, line_end, line_number,
-                            &current_section, &current_section_len);
-        if (status != OC_OK) {
-            openconf_destroy(document);
-            return status;
-        }
-
-        offset = next;
-        line_number++;
+    enum openconf_status status = parse_lines(&parser, start_offset);
+    if (status != OC_OK) {
+        openconf_destroy(document);
+        return status;
     }
 
     if (out_document == NULL) {
