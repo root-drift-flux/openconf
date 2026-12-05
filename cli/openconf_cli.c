@@ -45,7 +45,9 @@ static int cli_write_error_exit(const struct openconf_cli_io *io)
     return 2;
 }
 
-/* Writes a file name for a diagnostic, escaped as openconf_display.h describes.
+/*
+ * Writes a file name for a diagnostic, escaped as openconf_display.h
+ * describes.
  */
 static void cli_write_name(FILE *stream, const char *name)
 {
