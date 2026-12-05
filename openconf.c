@@ -20,61 +20,61 @@
 #define OC_INITIAL_ENTRY_CAPACITY 8u
 
 #ifdef OPENCONF_TESTING
-static int oc_test_failure_armed;
-static size_t oc_test_successes_left;
-static int oc_test_limit_armed;
-static size_t oc_test_entry_limit;
+static int openconf_test_failure_armed;
+static size_t openconf_test_successes_left;
+static int openconf_test_limit_armed;
+static size_t openconf_test_entry_limit;
 
 void openconf_test_fail_allocation_after(size_t successful_allocations)
 {
-    oc_test_failure_armed = 1;
-    oc_test_successes_left = successful_allocations;
+    openconf_test_failure_armed = 1;
+    openconf_test_successes_left = successful_allocations;
 }
 
 void openconf_test_allow_all_allocations(void)
 {
-    oc_test_failure_armed = 0;
-    oc_test_successes_left = 0;
+    openconf_test_failure_armed = 0;
+    openconf_test_successes_left = 0;
 }
 
 void openconf_test_set_max_entries(size_t max_entries)
 {
-    oc_test_limit_armed = 1;
-    oc_test_entry_limit = max_entries;
+    openconf_test_limit_armed = 1;
+    openconf_test_entry_limit = max_entries;
 }
 
 void openconf_test_reset_max_entries(void)
 {
-    oc_test_limit_armed = 0;
-    oc_test_entry_limit = 0;
+    openconf_test_limit_armed = 0;
+    openconf_test_entry_limit = 0;
 }
 
-static int oc_test_should_fail(void)
+static int openconf_test_should_fail(void)
 {
-    if (!oc_test_failure_armed) {
+    if (!openconf_test_failure_armed) {
         return 0;
     }
-    if (oc_test_successes_left == 0) {
-        oc_test_failure_armed = 0;
+    if (openconf_test_successes_left == 0) {
+        openconf_test_failure_armed = 0;
         return 1;
     }
-    oc_test_successes_left--;
+    openconf_test_successes_left--;
     return 0;
 }
 
-static void *oc_test_malloc(size_t size)
+static void *openconf_test_malloc(size_t size)
 {
-    return oc_test_should_fail() ? NULL : malloc(size);
+    return openconf_test_should_fail() ? NULL : malloc(size);
 }
 
-#define OC_MALLOC(size) oc_test_malloc(size)
+#define OC_MALLOC(size) openconf_test_malloc(size)
 #else
 #define OC_MALLOC(size) malloc(size)
 #endif
 
 #define OC_FREE(ptr) free(ptr)
 
-struct oc_entry {
+struct openconf_entry {
     char *section;
     char *key;
     char *value;
@@ -82,13 +82,13 @@ struct oc_entry {
 };
 
 struct openconf_document {
-    struct oc_entry *entries;
+    struct openconf_entry *entries;
     size_t count;
     size_t capacity;
     struct hashmap *index;
 };
 
-struct oc_parser {
+struct openconf_parser {
     const char *data;
     size_t size;
     struct openconf_document *document;
@@ -96,11 +96,11 @@ struct oc_parser {
     struct openconf_error *error;
 };
 
-static size_t oc_entry_limit(void)
+static size_t openconf_entry_limit(void)
 {
 #ifdef OPENCONF_TESTING
-    if (oc_test_limit_armed) {
-        return oc_test_entry_limit;
+    if (openconf_test_limit_armed) {
+        return openconf_test_entry_limit;
     }
 #endif
     return (size_t)INT_MAX;
@@ -254,7 +254,7 @@ static size_t skip_space(const char *data, size_t pos, size_t end)
  * sequence. A bad sequence fills the error at the backslash column and
  * returns OC_SYNTAX_ERROR.
  */
-static enum openconf_status parse_escape(struct oc_parser *parser,
+static enum openconf_status parse_escape(struct openconf_parser *parser,
                                          size_t line_start, size_t line_end,
                                          size_t line_number, size_t *pos,
                                          unsigned char *decoded)
@@ -329,9 +329,11 @@ static enum openconf_status parse_escape(struct oc_parser *parser,
  * *out_value. A bad value fills the error and returns OC_SYNTAX_ERROR; an
  * allocation failure returns OC_OUT_OF_MEMORY.
  */
-static enum openconf_status
-parse_quoted_value(struct oc_parser *parser, size_t line_start, size_t line_end,
-                   size_t line_number, size_t open, char **out_value)
+static enum openconf_status parse_quoted_value(struct openconf_parser *parser,
+                                               size_t line_start,
+                                               size_t line_end,
+                                               size_t line_number, size_t open,
+                                               char **out_value)
 {
     const char *data = parser->data;
     struct openconf_error *error = parser->error;
@@ -400,7 +402,7 @@ fail:
  * trailing whitespace. On success stores a malloc allocated string in
  * *out_value.
  */
-static enum openconf_status parse_unquoted_value(struct oc_parser *parser,
+static enum openconf_status parse_unquoted_value(struct openconf_parser *parser,
                                                  size_t line_start,
                                                  size_t line_end,
                                                  size_t line_number, size_t pos,
@@ -451,7 +453,7 @@ static enum openconf_status parse_unquoted_value(struct oc_parser *parser,
  * Parses the value part of an entry line, from value_start to line_end.
  * Stores a malloc allocated NUL-terminated string in *out_value.
  */
-static enum openconf_status parse_value(struct oc_parser *parser,
+static enum openconf_status parse_value(struct openconf_parser *parser,
                                         size_t line_start, size_t line_end,
                                         size_t line_number, size_t value_start,
                                         char **out_value)
@@ -494,18 +496,18 @@ ensure_entry_capacity(struct openconf_document *document)
         }
         new_capacity = document->capacity * 2u;
     }
-    if (new_capacity > SIZE_MAX / sizeof(struct oc_entry)) {
+    if (new_capacity > SIZE_MAX / sizeof(struct openconf_entry)) {
         return OC_OUT_OF_MEMORY;
     }
 
-    struct oc_entry *new_entries =
-        OC_MALLOC(new_capacity * sizeof(struct oc_entry));
+    struct openconf_entry *new_entries =
+        OC_MALLOC(new_capacity * sizeof(struct openconf_entry));
     if (new_entries == NULL) {
         return OC_OUT_OF_MEMORY;
     }
     if (document->count > 0) {
         memcpy(new_entries, document->entries,
-               document->count * sizeof(struct oc_entry));
+               document->count * sizeof(struct openconf_entry));
     }
     OC_FREE(document->entries);
     document->entries = new_entries;
@@ -520,19 +522,19 @@ ensure_entry_capacity(struct openconf_document *document)
  * caller to free.
  */
 static enum openconf_status
-append_entry(struct oc_parser *parser, const char *lookup, const char *section,
-             size_t section_len, const char *key, size_t key_len,
-             size_t line_number, char *value)
+append_entry(struct openconf_parser *parser, const char *lookup,
+             const char *section, size_t section_len, const char *key,
+             size_t key_len, size_t line_number, char *value)
 {
     struct openconf_error *error = parser->error;
     struct openconf_document *document = parser->document;
     char *section_copy;
     char *key_copy;
-    struct oc_entry *entry;
+    struct openconf_entry *entry;
     enum hm_status put_status;
     int new_index;
 
-    if (document->count >= oc_entry_limit()) {
+    if (document->count >= openconf_entry_limit()) {
         set_resource_error(error, "entry count limit exceeded");
         return OC_OUT_OF_MEMORY;
     }
@@ -586,7 +588,7 @@ append_entry(struct oc_parser *parser, const char *lookup, const char *section,
  * Parses one entry line and stores it. value is freed on any failure and
  * owned by the document on success.
  */
-static enum openconf_status parse_entry(struct oc_parser *parser,
+static enum openconf_status parse_entry(struct openconf_parser *parser,
                                         size_t line_start, size_t line_end,
                                         size_t line_number, const char *section,
                                         size_t section_len, size_t key_offset,
@@ -662,7 +664,7 @@ out:
  * Parses a section header line. pos names the '['. On success *section and
  * *section_len name the new section.
  */
-static enum openconf_status parse_section(struct oc_parser *parser,
+static enum openconf_status parse_section(struct openconf_parser *parser,
                                           size_t line_start, size_t line_end,
                                           size_t line_number, size_t pos,
                                           const char **section,
@@ -717,7 +719,7 @@ static enum openconf_status parse_section(struct oc_parser *parser,
  * Parses a key and value line whose key starts at pos. *section and
  * *section_len name the section in effect.
  */
-static enum openconf_status parse_key_value(struct oc_parser *parser,
+static enum openconf_status parse_key_value(struct openconf_parser *parser,
                                             size_t line_start, size_t line_end,
                                             size_t line_number, size_t pos,
                                             const char **section,
@@ -767,7 +769,7 @@ static enum openconf_status parse_key_value(struct oc_parser *parser,
  * Parses one line. A blank line or a comment leaves the section in effect
  * unchanged.
  */
-static enum openconf_status parse_line(struct oc_parser *parser,
+static enum openconf_status parse_line(struct openconf_parser *parser,
                                        size_t line_start, size_t line_end,
                                        size_t line_number, const char **section,
                                        size_t *section_len)
@@ -793,7 +795,7 @@ static enum openconf_status parse_line(struct oc_parser *parser,
  * Validates and parses every line of the input from start_offset, tracking
  * the section in effect. Returns the first error status, or OC_OK.
  */
-static enum openconf_status parse_lines(struct oc_parser *parser,
+static enum openconf_status parse_lines(struct openconf_parser *parser,
                                         size_t start_offset)
 {
     const char *data = parser->data;
@@ -883,7 +885,7 @@ enum openconf_status openconf_parse(const char *data, size_t size,
         return OC_OUT_OF_MEMORY;
     }
 
-    struct oc_parser parser;
+    struct openconf_parser parser;
     parser.data = data;
     parser.size = size;
     parser.document = document;
