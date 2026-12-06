@@ -83,11 +83,6 @@ static void check_sized_file(const char *dir, size_t size)
     remove(path);
 }
 
-static void check_empty_file(const char *dir)
-{
-    check_sized_file(dir, 0u);
-}
-
 /* CRLF and 0x1A must come back exactly, with no text-mode translation. */
 static void check_crlf_and_eof_marker(const char *dir)
 {
@@ -256,7 +251,7 @@ int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : ".";
 
-    check_empty_file(dir);
+    check_sized_file(dir, 0u);
     check_sized_file(dir, 8191u);
     check_sized_file(dir, 8192u);
     check_sized_file(dir, 8193u);
