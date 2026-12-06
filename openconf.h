@@ -5,7 +5,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif
+#endif /* __cplusplus */
 
 /* Opaque parsed configuration document. */
 struct openconf_document;
@@ -125,6 +125,6 @@ const char *openconf_error_code_string(enum openconf_error_code code);
 
 #ifdef __cplusplus
 }
-#endif
+#endif /* __cplusplus */
 
-#endif
+#endif /* OPENCONF_H */

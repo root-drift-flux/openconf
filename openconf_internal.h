@@ -13,6 +13,6 @@ void openconf_test_fail_allocation_after(size_t successful_allocations);
 void openconf_test_allow_all_allocations(void);
 void openconf_test_set_max_entries(size_t max_entries);
 void openconf_test_reset_max_entries(void);
-#endif
+#endif /* OPENCONF_TESTING */
 
-#endif
+#endif /* OPENCONF_INTERNAL_H */

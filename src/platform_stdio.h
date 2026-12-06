@@ -14,7 +14,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif
+#endif /* __cplusplus */
 
 /* Stores text in the error buffer, truncated to fit. A NULL text means "read
  * error". */
@@ -29,6 +29,6 @@ openconf_platform_stdio_read_stream(FILE *stream, size_t max_bytes,
 
 #ifdef __cplusplus
 }
-#endif
+#endif /* __cplusplus */
 
-#endif
+#endif /* OPENCONF_PLATFORM_STDIO_H */

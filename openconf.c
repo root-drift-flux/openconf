@@ -70,7 +70,7 @@ static void *openconf_test_malloc(size_t size)
 #define OC_MALLOC(size) openconf_test_malloc(size)
 #else
 #define OC_MALLOC(size) malloc(size)
-#endif
+#endif /* OPENCONF_TESTING */
 
 #define OC_FREE(ptr) free(ptr)
 

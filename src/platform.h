@@ -11,7 +11,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif
+#endif /* __cplusplus */
 
 enum openconf_platform_status {
     OPENCONF_PLATFORM_OK = 0,
@@ -55,6 +55,6 @@ void openconf_platform_free(void *buffer);
 
 #ifdef __cplusplus
 }
-#endif
+#endif /* __cplusplus */
 
-#endif
+#endif /* OPENCONF_PLATFORM_H */

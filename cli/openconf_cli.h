@@ -14,7 +14,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif
+#endif /* __cplusplus */
 
 /*
  * Largest input the CLI accepts from one file or from standard input: 64 MiB.
@@ -52,6 +52,6 @@ int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io);
 
 #ifdef __cplusplus
 }
-#endif
+#endif /* __cplusplus */
 
-#endif
+#endif /* OPENCONF_CLI_H */

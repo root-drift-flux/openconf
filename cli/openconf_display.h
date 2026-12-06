@@ -12,7 +12,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif
+#endif /* __cplusplus */
 
 /*
  * Writes the display form of name into out, always terminated when out_size
@@ -35,6 +35,6 @@ size_t openconf_display_name_format(const char *name, char *out,
 
 #ifdef __cplusplus
 }
-#endif
+#endif /* __cplusplus */
 
-#endif
+#endif /* OPENCONF_DISPLAY_H */
