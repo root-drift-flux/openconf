@@ -68,8 +68,11 @@ static void *openconf_test_malloc(size_t size)
 }
 
 #define OC_MALLOC(size) openconf_test_malloc(size)
+#define OC_ENTRY_LIMIT \
+    (openconf_test_limit_armed ? openconf_test_entry_limit : (size_t)INT_MAX)
 #else
 #define OC_MALLOC(size) malloc(size)
+#define OC_ENTRY_LIMIT ((size_t)INT_MAX)
 #endif /* OPENCONF_TESTING */
 
 #define OC_FREE(ptr) free(ptr)
@@ -95,16 +98,6 @@ struct openconf_parser {
     enum openconf_duplicate_policy duplicate_policy;
     struct openconf_error *error;
 };
-
-static size_t openconf_entry_limit(void)
-{
-#ifdef OPENCONF_TESTING
-    if (openconf_test_limit_armed) {
-        return openconf_test_entry_limit;
-    }
-#endif
-    return (size_t)INT_MAX;
-}
 
 static void set_error(struct openconf_error *error, size_t line, size_t column,
                       enum openconf_error_code code, const char *message)
@@ -534,7 +527,7 @@ append_entry(struct openconf_parser *parser, const char *lookup,
     enum hm_status put_status;
     int new_index;
 
-    if (document->count >= openconf_entry_limit()) {
+    if (document->count >= OC_ENTRY_LIMIT) {
         set_resource_error(error, "entry count limit exceeded");
         return OC_OUT_OF_MEMORY;
     }
