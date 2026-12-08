@@ -476,11 +476,13 @@ static enum openconf_status parse_value(struct openconf_parser *parser,
 static enum openconf_status
 ensure_entry_capacity(struct openconf_document *document)
 {
+    struct openconf_entry *new_entries;
+    size_t new_capacity;
+
     if (document->count < document->capacity) {
         return OC_OK;
     }
 
-    size_t new_capacity;
     if (document->capacity == 0) {
         new_capacity = OC_INITIAL_ENTRY_CAPACITY;
     } else {
@@ -489,18 +491,17 @@ ensure_entry_capacity(struct openconf_document *document)
         }
         new_capacity = document->capacity * 2u;
     }
-    if (new_capacity > SIZE_MAX / sizeof(struct openconf_entry)) {
+    if (new_capacity > SIZE_MAX / sizeof(*new_entries)) {
         return OC_OUT_OF_MEMORY;
     }
 
-    struct openconf_entry *new_entries =
-        OC_MALLOC(new_capacity * sizeof(struct openconf_entry));
+    new_entries = OC_MALLOC(new_capacity * sizeof(*new_entries));
     if (new_entries == NULL) {
         return OC_OUT_OF_MEMORY;
     }
     if (document->count > 0) {
         memcpy(new_entries, document->entries,
-               document->count * sizeof(struct openconf_entry));
+               document->count * sizeof(*new_entries));
     }
     OC_FREE(document->entries);
     document->entries = new_entries;
