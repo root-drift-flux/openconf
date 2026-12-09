@@ -368,7 +368,7 @@ static enum openconf_status parse_quoted_value(struct openconf_parser *parser,
             if (parse_escape(parser, line_start, line_end, line_number, &i,
                              &decoded) != OC_OK)
                 goto fail;
-            buffer[out_len++] = decoded;
+            buffer[out_len++] = (char)decoded;
             continue;
         }
 
@@ -378,7 +378,7 @@ static enum openconf_status parse_quoted_value(struct openconf_parser *parser,
             goto fail;
         }
 
-        buffer[out_len++] = byte;
+        buffer[out_len++] = (char)byte;
         i++;
     }
 
