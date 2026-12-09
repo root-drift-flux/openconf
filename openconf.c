@@ -145,13 +145,13 @@ static int is_name_char(unsigned char byte)
 static int hex_value(unsigned char byte)
 {
     if (byte >= '0' && byte <= '9') {
-        return (int)(byte - '0');
+        return byte - '0';
     }
     if (byte >= 'a' && byte <= 'f') {
-        return (int)(byte - 'a') + 10;
+        return byte - 'a' + 10;
     }
     if (byte >= 'A' && byte <= 'F') {
-        return (int)(byte - 'A') + 10;
+        return byte - 'A' + 10;
     }
     return -1;
 }
@@ -167,7 +167,7 @@ static enum openconf_status validate_line(const char *data, size_t size,
                                           struct openconf_error *error)
 {
     for (size_t offset = line_start; offset < line_end; offset++) {
-        unsigned char byte = (unsigned char)data[offset];
+        unsigned char byte = data[offset];
 
         if (byte == 0x00u || byte == 0x7Fu || (byte < 0x20u && byte != '\t')) {
             set_invalid_byte_error(error, line_number, offset - line_start + 1u,
@@ -263,7 +263,7 @@ static enum openconf_status parse_escape(struct openconf_parser *parser,
                   "incomplete escape sequence");
         return OC_SYNTAX_ERROR;
     }
-    escape = (unsigned char)data[*pos];
+    escape = data[*pos];
     (*pos)++;
 
     switch (escape) {
@@ -292,8 +292,8 @@ static enum openconf_status parse_escape(struct openconf_parser *parser,
                       "incomplete hexadecimal escape");
             return OC_SYNTAX_ERROR;
         }
-        high = hex_value((unsigned char)data[*pos]);
-        low = hex_value((unsigned char)data[*pos + 1u]);
+        high = hex_value(data[*pos]);
+        low = hex_value(data[*pos + 1u]);
         if (high < 0 || low < 0) {
             set_error(error, line_number, column, OC_ERROR_INVALID_ESCAPE,
                       "invalid hexadecimal escape");
@@ -305,7 +305,7 @@ static enum openconf_status parse_escape(struct openconf_parser *parser,
                       "escape decodes to NUL");
             return OC_SYNTAX_ERROR;
         }
-        *decoded = (unsigned char)value;
+        *decoded = value;
         *pos += 2u;
         return OC_OK;
     }
@@ -347,7 +347,7 @@ static enum openconf_status parse_quoted_value(struct openconf_parser *parser,
 
     i = open + 1u;
     while (i < line_end) {
-        unsigned char byte = (unsigned char)data[i];
+        unsigned char byte = data[i];
         unsigned char decoded;
 
         if (byte == '"') {
@@ -368,7 +368,7 @@ static enum openconf_status parse_quoted_value(struct openconf_parser *parser,
             if (parse_escape(parser, line_start, line_end, line_number, &i,
                              &decoded) != OC_OK)
                 goto fail;
-            buffer[out_len++] = (char)decoded;
+            buffer[out_len++] = decoded;
             continue;
         }
 
@@ -378,7 +378,7 @@ static enum openconf_status parse_quoted_value(struct openconf_parser *parser,
             goto fail;
         }
 
-        buffer[out_len++] = (char)byte;
+        buffer[out_len++] = byte;
         i++;
     }
 
@@ -411,7 +411,7 @@ static enum openconf_status parse_unquoted_value(struct openconf_parser *parser,
         end--;
 
     for (size_t i = pos; i < end; i++) {
-        unsigned char byte = (unsigned char)data[i];
+        unsigned char byte = data[i];
 
         if (byte == '"') {
             set_error(error, line_number, i - line_start + 1u,
@@ -683,7 +683,7 @@ static enum openconf_status parse_section(struct openconf_parser *parser,
 
     scan = name_start;
     while (scan < line_end && data[scan] != ']') {
-        if (!is_name_char((unsigned char)data[scan])) {
+        if (!is_name_char(data[scan])) {
             set_error(error, line_number, scan - line_start + 1u,
                       OC_ERROR_SECTION_NAME, "invalid section name character");
             return OC_SYNTAX_ERROR;
@@ -726,13 +726,13 @@ static enum openconf_status parse_key_value(struct openconf_parser *parser,
     size_t key_len;
     size_t after;
 
-    if (!is_name_char((unsigned char)data[pos])) {
+    if (!is_name_char(data[pos])) {
         set_error(error, line_number, pos - line_start + 1u,
                   OC_ERROR_INVALID_KEY, "invalid key");
         return OC_SYNTAX_ERROR;
     }
 
-    while (scan < line_end && is_name_char((unsigned char)data[scan]))
+    while (scan < line_end && is_name_char(data[scan]))
         scan++;
     key_len = scan - key_start;
     after = scan;
@@ -775,7 +775,7 @@ static enum openconf_status parse_line(struct openconf_parser *parser,
     if (pos == line_end)
         return OC_OK;
 
-    first = (unsigned char)data[pos];
+    first = data[pos];
     if (first == ';' || first == '#')
         return OC_OK;
     if (first == '[')
