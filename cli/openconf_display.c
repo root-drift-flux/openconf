@@ -5,35 +5,34 @@
 static const char display_hex_digits[] = "0123456789ABCDEF";
 
 struct display_sink {
-    char *out;
-    size_t out_size;
-    size_t length;
+	char *out;
+	size_t out_size;
+	size_t length;
 };
 
 enum display_piece {
-    PIECE_RAW,     /* copied unchanged */
-    PIECE_CONTROL, /* one ASCII control byte or DEL */
-    PIECE_BYTES    /* one or two bytes that are escaped one by one */
+	PIECE_RAW,     /* copied unchanged */
+	PIECE_CONTROL, /* one ASCII control byte or DEL */
+	PIECE_BYTES    /* one or two bytes that are escaped one by one */
 };
 
 static void sink_put(struct display_sink *sink, const char *text, size_t count)
 {
-    for (size_t i = 0; i < count; i++) {
-        if (sink->out != NULL && sink->length + 1u < sink->out_size) {
-            sink->out[sink->length] = text[i];
-        }
-        sink->length++;
-    }
+	for (size_t i = 0; i < count; i++) {
+		if (sink->out != NULL && sink->length + 1u < sink->out_size)
+			sink->out[sink->length] = text[i];
+		sink->length++;
+	}
 }
 
 static void sink_put_hex(struct display_sink *sink, unsigned char byte)
 {
-    char text[4];
-    text[0] = '\\';
-    text[1] = 'x';
-    text[2] = display_hex_digits[byte >> 4u];
-    text[3] = display_hex_digits[byte & 0x0Fu];
-    sink_put(sink, text, sizeof(text));
+	char text[4];
+	text[0] = '\\';
+	text[1] = 'x';
+	text[2] = display_hex_digits[byte >> 4u];
+	text[3] = display_hex_digits[byte & 0x0Fu];
+	sink_put(sink, text, sizeof(text));
 }
 
 /*
@@ -43,144 +42,143 @@ static void sink_put_hex(struct display_sink *sink, unsigned char byte)
  */
 static size_t utf8_sequence_length(const unsigned char *p, size_t remaining)
 {
-    unsigned char lead = p[0];
-    unsigned char low = 0x80u;
-    unsigned char high = 0xBFu;
-    size_t length;
+	unsigned char lead = p[0];
+	unsigned char low = 0x80u;
+	unsigned char high = 0xBFu;
+	size_t length;
 
-    if (lead >= 0xC2u && lead <= 0xDFu) {
-        length = 2u;
-    } else if (lead >= 0xE0u && lead <= 0xEFu) {
-        length = 3u;
-        if (lead == 0xE0u) {
-            low = 0xA0u;
-        } else if (lead == 0xEDu) {
-            high = 0x9Fu;
-        }
-    } else if (lead >= 0xF0u && lead <= 0xF4u) {
-        length = 4u;
-        if (lead == 0xF0u) {
-            low = 0x90u;
-        } else if (lead == 0xF4u) {
-            high = 0x8Fu;
-        }
-    } else {
-        return 0u;
-    }
+	if (lead >= 0xC2u && lead <= 0xDFu) {
+		length = 2u;
+	} else if (lead >= 0xE0u && lead <= 0xEFu) {
+		length = 3u;
+		if (lead == 0xE0u) {
+			low = 0xA0u;
+		} else if (lead == 0xEDu) {
+			high = 0x9Fu;
+		}
+	} else if (lead >= 0xF0u && lead <= 0xF4u) {
+		length = 4u;
+		if (lead == 0xF0u) {
+			low = 0x90u;
+		} else if (lead == 0xF4u) {
+			high = 0x8Fu;
+		}
+	} else {
+		return 0u;
+	}
 
-    if (remaining < length || p[1] < low || p[1] > high) {
-        return 0u;
-    }
-    for (size_t i = 2u; i < length; i++) {
-        if (p[i] < 0x80u || p[i] > 0xBFu) {
-            return 0u;
-        }
-    }
-    return length;
+	if (remaining < length || p[1] < low || p[1] > high)
+		return 0u;
+	for (size_t i = 2u; i < length; i++) {
+		if (p[i] < 0x80u || p[i] > 0xBFu)
+			return 0u;
+	}
+	return length;
 }
 
 /* Classifies the piece at p and stores its byte count in *count. */
 static enum display_piece classify_piece(const unsigned char *p,
-                                         size_t remaining, size_t *count)
+					 size_t remaining, size_t *count)
 {
-    if (p[0] < 0x80u) {
-        *count = 1u;
-        return (p[0] < 0x20u || p[0] == 0x7Fu) ? PIECE_CONTROL : PIECE_RAW;
-    }
+	if (p[0] < 0x80u) {
+		*count = 1u;
+		return (p[0] < 0x20u || p[0] == 0x7Fu) ? PIECE_CONTROL
+						       : PIECE_RAW;
+	}
 
-    size_t length = utf8_sequence_length(p, remaining);
-    if (length == 0u) {
-        *count = 1u;
-        return PIECE_BYTES;
-    }
-    if (length == 2u && p[0] == 0xC2u && p[1] <= 0x9Fu) {
-        *count = 2u;
-        return PIECE_BYTES;
-    }
-    *count = length;
-    return PIECE_RAW;
+	size_t length = utf8_sequence_length(p, remaining);
+	if (length == 0u) {
+		*count = 1u;
+		return PIECE_BYTES;
+	}
+	if (length == 2u && p[0] == 0xC2u && p[1] <= 0x9Fu) {
+		*count = 2u;
+		return PIECE_BYTES;
+	}
+	*count = length;
+	return PIECE_RAW;
 }
 
 static int name_is_plain(const char *name)
 {
-    if (name[0] == '\0' || name[0] == '"') {
-        return 0;
-    }
-    const unsigned char *p = (const unsigned char *)name;
-    size_t total = strlen(name);
-    size_t i = 0;
-    while (i < total) {
-        size_t count = 0;
-        if (classify_piece(p + i, total - i, &count) != PIECE_RAW) {
-            return 0;
-        }
-        i += count;
-    }
-    return 1;
+	if (name[0] == '\0' || name[0] == '"')
+		return 0;
+	const unsigned char *p = (const unsigned char *)name;
+	size_t total = strlen(name);
+	size_t i = 0;
+	while (i < total) {
+		size_t count = 0;
+		if (classify_piece(p + i, total - i, &count) != PIECE_RAW)
+			return 0;
+		i += count;
+	}
+	return 1;
 }
 
 static void write_quoted(struct display_sink *sink, const char *name)
 {
-    const unsigned char *p = (const unsigned char *)name;
-    size_t total = strlen(name);
-    size_t i = 0;
+	const unsigned char *p = (const unsigned char *)name;
+	size_t total = strlen(name);
+	size_t i = 0;
 
-    sink_put(sink, "\"", 1u);
-    while (i < total) {
-        size_t count = 0;
-        enum display_piece kind = classify_piece(p + i, total - i, &count);
-        unsigned char byte = p[i];
+	sink_put(sink, "\"", 1u);
+	while (i < total) {
+		size_t count = 0;
+		enum display_piece kind =
+			classify_piece(p + i, total - i, &count);
+		unsigned char byte = p[i];
 
-        if (kind == PIECE_BYTES) {
-            for (size_t k = 0; k < count; k++) {
-                sink_put_hex(sink, p[i + k]);
-            }
-        } else if (kind == PIECE_CONTROL || byte == '"' || byte == '\\') {
-            switch (byte) {
-            case '"':
-                sink_put(sink, "\\\"", 2u);
-                break;
-            case '\\':
-                sink_put(sink, "\\\\", 2u);
-                break;
-            case '\n':
-                sink_put(sink, "\\n", 2u);
-                break;
-            case '\r':
-                sink_put(sink, "\\r", 2u);
-                break;
-            case '\t':
-                sink_put(sink, "\\t", 2u);
-                break;
-            default:
-                sink_put_hex(sink, byte);
-                break;
-            }
-        } else {
-            sink_put(sink, (const char *)(p + i), count);
-        }
-        i += count;
-    }
-    sink_put(sink, "\"", 1u);
+		if (kind == PIECE_BYTES) {
+			for (size_t k = 0; k < count; k++)
+				sink_put_hex(sink, p[i + k]);
+		} else if (kind == PIECE_CONTROL || byte == '"' ||
+			   byte == '\\') {
+			switch (byte) {
+			case '"':
+				sink_put(sink, "\\\"", 2u);
+				break;
+			case '\\':
+				sink_put(sink, "\\\\", 2u);
+				break;
+			case '\n':
+				sink_put(sink, "\\n", 2u);
+				break;
+			case '\r':
+				sink_put(sink, "\\r", 2u);
+				break;
+			case '\t':
+				sink_put(sink, "\\t", 2u);
+				break;
+			default:
+				sink_put_hex(sink, byte);
+				break;
+			}
+		} else {
+			sink_put(sink, (const char *)(p + i), count);
+		}
+		i += count;
+	}
+	sink_put(sink, "\"", 1u);
 }
 
 size_t openconf_display_name_format(const char *name, char *out,
-                                    size_t out_size)
+				    size_t out_size)
 {
-    struct display_sink sink;
-    sink.out = out;
-    sink.out_size = out_size;
-    sink.length = 0u;
+	struct display_sink sink;
+	sink.out = out;
+	sink.out_size = out_size;
+	sink.length = 0u;
 
-    if (name_is_plain(name)) {
-        sink_put(&sink, name, strlen(name));
-    } else {
-        write_quoted(&sink, name);
-    }
+	if (name_is_plain(name)) {
+		sink_put(&sink, name, strlen(name));
+	} else {
+		write_quoted(&sink, name);
+	}
 
-    if (out != NULL && out_size > 0u) {
-        size_t end = sink.length < out_size ? sink.length : out_size - 1u;
-        out[end] = '\0';
-    }
-    return sink.length;
+	if (out != NULL && out_size > 0u) {
+		size_t end =
+			sink.length < out_size ? sink.length : out_size - 1u;
+		out[end] = '\0';
+	}
+	return sink.length;
 }

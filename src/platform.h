@@ -14,11 +14,11 @@ extern "C" {
 #endif /* __cplusplus */
 
 enum openconf_platform_status {
-    OPENCONF_PLATFORM_OK = 0,
-    OPENCONF_PLATFORM_IO_ERROR,
-    OPENCONF_PLATFORM_OUT_OF_MEMORY,
-    OPENCONF_PLATFORM_INVALID_ARGUMENT,
-    OPENCONF_PLATFORM_TOO_LARGE
+	OPENCONF_PLATFORM_OK = 0,
+	OPENCONF_PLATFORM_IO_ERROR,
+	OPENCONF_PLATFORM_OUT_OF_MEMORY,
+	OPENCONF_PLATFORM_INVALID_ARGUMENT,
+	OPENCONF_PLATFORM_TOO_LARGE
 };
 
 /*
@@ -37,8 +37,8 @@ enum openconf_platform_status {
  */
 enum openconf_platform_status
 openconf_platform_read_file(const char *path, size_t max_bytes,
-                            unsigned char **out_data, size_t *out_size,
-                            char *error, size_t error_size);
+			    unsigned char **out_data, size_t *out_size,
+			    char *error, size_t error_size);
 
 /*
  * Reads all remaining bytes from standard input in binary mode, with the same
@@ -48,7 +48,7 @@ openconf_platform_read_file(const char *path, size_t max_bytes,
  */
 enum openconf_platform_status
 openconf_platform_read_stdin(size_t max_bytes, unsigned char **out_data,
-                             size_t *out_size, char *error, size_t error_size);
+			     size_t *out_size, char *error, size_t error_size);
 
 /* Frees a buffer returned by the read functions. Passing NULL is allowed. */
 void openconf_platform_free(void *buffer);

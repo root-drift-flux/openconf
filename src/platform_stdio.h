@@ -19,13 +19,13 @@ extern "C" {
 /* Stores text in the error buffer, truncated to fit. A NULL text means "read
  * error". */
 void openconf_platform_stdio_set_error(char *error, size_t error_size,
-                                       const char *text);
+				       const char *text);
 
 /* Reads all remaining bytes from an open stream into a malloc buffer. */
 enum openconf_platform_status
 openconf_platform_stdio_read_stream(FILE *stream, size_t max_bytes,
-                                    unsigned char **out_data, size_t *out_size,
-                                    char *error, size_t error_size);
+				    unsigned char **out_data, size_t *out_size,
+				    char *error, size_t error_size);
 
 #ifdef __cplusplus
 }

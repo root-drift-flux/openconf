@@ -31,7 +31,7 @@ extern "C" {
  * Well-formed non-control UTF-8 is copied unchanged.
  */
 size_t openconf_display_name_format(const char *name, char *out,
-                                    size_t out_size);
+				    size_t out_size);
 
 #ifdef __cplusplus
 }
