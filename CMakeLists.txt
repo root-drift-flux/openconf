@@ -74,7 +74,6 @@ if(NOT openhash_FOUND)
     FetchContent_Declare(openhash
         GIT_REPOSITORY ${OPENCONF_OPENHASH_GIT_URL}
         GIT_TAG ${OPENCONF_OPENHASH_GIT_TAG}
-        GIT_SHALLOW TRUE
     )
     FetchContent_MakeAvailable(openhash)
     set(OPENCONF_OPENHASH_FETCHED ON)
@@ -91,7 +90,6 @@ if((OPENCONF_BUILD_TESTS OR OPENCONF_BUILD_FUZZER) AND OPENCONF_OPENHASH_SOURCE_
         FetchContent_Declare(openhash_source
             GIT_REPOSITORY ${OPENCONF_OPENHASH_GIT_URL}
             GIT_TAG ${OPENCONF_OPENHASH_GIT_TAG}
-            GIT_SHALLOW TRUE
         )
         FetchContent_Populate(openhash_source)
         set(OPENCONF_OPENHASH_SOURCE_DIR "${openhash_source_SOURCE_DIR}")
