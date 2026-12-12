@@ -298,7 +298,7 @@ static enum openconf_status parse_escape(struct openconf_parser *parser,
 				  "escape decodes to NUL");
 			return OC_SYNTAX_ERROR;
 		}
-		*decoded = value;
+		*decoded = (unsigned char)value;
 		*pos += 2u;
 		return OC_OK;
 	}
