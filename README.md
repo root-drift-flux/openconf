@@ -136,7 +136,7 @@ openhash is resolved in this order:
 1. An installed openhash 2.0 CMake package. An installed openhash older than 2.0
    stops the configure step with an error, and is not used.
 2. A FetchContent download of openhash `v2.0.0` (commit
-   `f6d915ebad7bccf6e2bd7a6bc34bc063d9936117`) when
+   `c32b406df1c8fab1274245721da24e14bbd5826c`) when
    `OPENCONF_FETCH_OPENHASH=ON` (the default). Set
    `OPENCONF_OPENHASH_SOURCE_DIR` or `FETCHCONTENT_SOURCE_DIR_OPENHASH` to use a
    local checkout instead.

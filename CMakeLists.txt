@@ -21,7 +21,7 @@ option(OPENCONF_FETCH_OPENHASH "Fetch openhash v2.0.0 when no installed openhash
 
 set(OPENCONF_OPENHASH_GIT_URL "https://github.com/root-drift-flux/openhash.git")
 # Full commit of the openhash v2.0.0 code. Fetching by SHA pins the exact source.
-set(OPENCONF_OPENHASH_GIT_TAG "f6d915ebad7bccf6e2bd7a6bc34bc063d9936117") # v2.0.0
+set(OPENCONF_OPENHASH_GIT_TAG "c32b406df1c8fab1274245721da24e14bbd5826c") # v2.0.0
 
 # Source tree of openhash, needed only by the allocation-failure test and the
 # fuzzer, which compile openhash source with test hooks or sanitizers. Left
