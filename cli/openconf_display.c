@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <string.h>
 
 #include "openconf_display.h"
@@ -76,6 +77,32 @@ static size_t utf8_sequence_length(const unsigned char *p, size_t remaining)
 	return length;
 }
 
+/* Decodes a validated UTF-8 sequence of 2 to 4 bytes. */
+static uint32_t sequence_code_point(const unsigned char *p, size_t length)
+{
+	if (length == 2u)
+		return ((uint32_t)(p[0] & 0x1Fu) << 6) |
+		       (uint32_t)(p[1] & 0x3Fu);
+	if (length == 3u)
+		return ((uint32_t)(p[0] & 0x0Fu) << 12) |
+		       ((uint32_t)(p[1] & 0x3Fu) << 6) |
+		       (uint32_t)(p[2] & 0x3Fu);
+	return ((uint32_t)(p[0] & 0x07u) << 18) |
+	       ((uint32_t)(p[1] & 0x3Fu) << 12) |
+	       ((uint32_t)(p[2] & 0x3Fu) << 6) | (uint32_t)(p[3] & 0x3Fu);
+}
+
+/* Bidi controls can reorder how a file name is displayed in a terminal. */
+static int is_bidi_control(uint32_t code_point)
+{
+	if (code_point == 0x061Cu || code_point == 0x200Eu ||
+	    code_point == 0x200Fu)
+		return 1;
+	if (code_point >= 0x202Au && code_point <= 0x202Eu)
+		return 1;
+	return code_point >= 0x2066u && code_point <= 0x2069u;
+}
+
 /* Classifies the piece at p and stores its byte count in *count. */
 static enum display_piece classify_piece(const unsigned char *p,
 					 size_t remaining, size_t *count)
@@ -93,6 +120,10 @@ static enum display_piece classify_piece(const unsigned char *p,
 	}
 	if (length == 2u && p[0] == 0xC2u && p[1] <= 0x9Fu) {
 		*count = 2u;
+		return PIECE_BYTES;
+	}
+	if (is_bidi_control(sequence_code_point(p, length))) {
+		*count = length;
 		return PIECE_BYTES;
 	}
 	*count = length;
