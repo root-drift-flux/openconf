@@ -221,7 +221,7 @@ int openconf_cli_main(int argc, char **argv, const struct openconf_cli_io *io)
 	}
 	if (args.version) {
 		if (io->out != NULL &&
-		    cli_write_text(io->out, "openconf 2.0.0\n") != 0)
+		    cli_write_text(io->out, "openconf 2.0.1\n") != 0)
 			return cli_write_error_exit(io);
 		return 0;
 	}

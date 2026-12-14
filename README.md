@@ -93,7 +93,7 @@ Usage: openconf-check [--allow-duplicates] FILE [FILE...]
   stderr. Standard input is named `<stdin>`.
 - An I/O or allocation failure prints `FILE: error: message` to stderr.
 - `--allow-duplicates` selects the `LAST_WINS` policy.
-- `--help` prints usage and exits 0. `--version` prints `openconf 2.0.0` and
+- `--help` prints usage and exits 0. `--version` prints `openconf 2.0.1` and
   exits 0.
 
 Exit codes:
