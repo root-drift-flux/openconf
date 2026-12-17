@@ -187,6 +187,14 @@ On Windows, file names are passed to the C library unchanged and are
 interpreted in the active code page. A name that cannot be represented in the
 active code page cannot be given on the command line.
 
+## Needs improvement
+
+- Diagnostics ignore failed writes to stderr; exit codes are already nonzero when diagnostics are produced.
+- A file opened through a FIFO blocks until a writer connects, like `cat`. The input limit applies after reading starts.
+- If allocating the display buffer fails, the CLI prints `<name not shown>` instead of the escaped file name.
+- Benchmark and stress growth loops rely on bounded constants and have no `SIZE_MAX / 2` guards; those unreachable paths are not tested.
+- Bidi controls are escaped, but other Unicode format characters that could affect display, such as zero-width characters, still print unchanged.
+
 ## Documentation
 
 - [docs/DESIGN.md](docs/DESIGN.md): grammar, diagnostics, duplicate policy,
