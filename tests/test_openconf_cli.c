@@ -405,6 +405,57 @@ static void test_write_failures_exit_2(const char *dir)
 }
 
 /*
+ * A diagnostic write that fails must exit 2, even when the input itself has
+ * only a syntax error, which would otherwise exit 1. The stream is opened
+ * read-only so every write fails on every platform.
+ */
+static void test_broken_stderr_exits_2(const char *dir)
+{
+	char path[512];
+
+	snprintf(path, sizeof(path), "%s/openconf_cli_ro_err.tmp", dir);
+	FILE *creator = fopen(path, "wb");
+	CHECK(creator != NULL);
+	if (creator != NULL)
+		fclose(creator);
+	FILE *read_only = fopen(path, "rb");
+	CHECK(read_only != NULL);
+	FILE *out_stream = open_scratch(dir, "openconf_cli_out.tmp", "w+b");
+	CHECK(out_stream != NULL);
+	if (read_only == NULL || out_stream == NULL) {
+		if (read_only != NULL)
+			fclose(read_only);
+		if (out_stream != NULL)
+			fclose(out_stream);
+		remove(path);
+		return;
+	}
+
+	struct fake_fs fs = {files, sizeof(files) / sizeof(files[0]), 0, "", 0,
+			     0};
+	struct openconf_cli_io io;
+	io.context = &fs;
+	io.read_file = fake_read_file;
+	io.read_stdin = fake_read_stdin;
+	io.free_buffer = fake_free_buffer;
+	io.max_input_bytes = OPENCONF_CLI_MAX_INPUT_BYTES;
+	io.out = out_stream;
+	io.err = read_only;
+
+	/*
+	 * missing_equals.ini has a syntax error: it exits 1 with a working
+	 * standard error, asserted in test_files_and_exit_codes.
+	 */
+	char *argv_list[] = {"openconf-check", "missing_equals.ini", NULL};
+	CHECK(openconf_cli_main(2, argv_list, &io) == 2);
+
+	fclose(read_only);
+	fclose(out_stream);
+	remove(path);
+	remove_scratch(dir, "openconf_cli_out.tmp");
+}
+
+/*
  * Fails for "bad.ini" with a message and for every other path with no message
  * at all. A reader that sets nothing must not inherit the previous message.
  */
@@ -814,6 +865,7 @@ int main(int argc, char **argv)
 	test_missing_file_and_io_precedence(dir);
 	test_error_order_both_ways(dir);
 	test_write_failures_exit_2(dir);
+	test_broken_stderr_exits_2(dir);
 	test_read_error_is_per_input(dir);
 	test_reader_failure_frees_stored_data(dir);
 	test_display_names_are_escaped(dir);

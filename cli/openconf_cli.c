@@ -117,6 +117,19 @@ static void cli_scan_args(int argc, char **argv, struct cli_args *args)
 }
 
 /*
+ * Raises *exit_status to 2 when the last diagnostic write to standard error
+ * failed, so a broken stderr cannot leave a lower status behind.
+ */
+static void cli_raise_on_stderr_error(const struct openconf_cli_io *io,
+				      int *exit_status)
+{
+	if (io->err == NULL)
+		return;
+	if ((ferror(io->err) || fflush(io->err) == EOF) && *exit_status < 2)
+		*exit_status = 2;
+}
+
+/*
  * Reads and checks one input and raises *exit_status to the worst status
  * seen so far. A read failure reports the display name and frees whatever
  * the reader stored, so a reader that breaks the contract cannot leak.
@@ -155,6 +168,7 @@ static void cli_check_input(const struct openconf_cli_io *io,
 				read_error[0] != '\0' ? read_error
 						      : "read error");
 		}
+		cli_raise_on_stderr_error(io, exit_status);
 		if (*exit_status < 2)
 			*exit_status = 2;
 		if (data != NULL)
@@ -174,6 +188,7 @@ static void cli_check_input(const struct openconf_cli_io *io,
 				parse_error.line, parse_error.column,
 				parse_error.message);
 		}
+		cli_raise_on_stderr_error(io, exit_status);
 		if (*exit_status < 1)
 			*exit_status = 1;
 	} else {
@@ -188,6 +203,7 @@ static void cli_check_input(const struct openconf_cli_io *io,
 			cli_write_name(io->err, display_name);
 			fprintf(io->err, ": error: %s\n", message);
 		}
+		cli_raise_on_stderr_error(io, exit_status);
 		if (*exit_status < 2)
 			*exit_status = 2;
 	}

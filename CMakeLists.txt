@@ -235,6 +235,14 @@ if(OPENCONF_BUILD_TESTS)
         set_tests_properties(openconf_check_devzero_file
             openconf_check_devzero_stdin openconf_check_fifo
             PROPERTIES TIMEOUT 120)
+        # A failing standard error must raise a syntax error's exit 1 to 2.
+        # The script skips when the system has no device that fails writes.
+        add_test(NAME openconf_check_full_stderr COMMAND sh
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/full_stderr_check.sh
+            $<TARGET_FILE:openconf-check>
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/invalid.ini)
+        set_tests_properties(openconf_check_full_stderr PROPERTIES
+            SKIP_RETURN_CODE 77)
     endif()
 endif()
 

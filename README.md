@@ -103,7 +103,7 @@ Exit codes:
 | --- | --- |
 | 0 | Every input parsed successfully. |
 | 1 | At least one input has a syntax or duplicate error, and no input had an I/O error. |
-| 2 | An I/O, allocation, input size or usage error occurred. This takes precedence over exit 1. |
+| 2 | An I/O, allocation, input size, usage or diagnostic write error occurred. This takes precedence over exit 1. |
 
 Each input, whether a file or standard input, may be at most 64 MiB
 (67,108,864 bytes). A larger input prints `FILE: error: input too large` (or
@@ -190,7 +190,6 @@ active code page cannot be given on the command line.
 
 ## Needs improvement
 
-- Diagnostics ignore failed writes to stderr; exit codes are already nonzero when diagnostics are produced.
 - A file opened through a FIFO blocks until a writer connects, like `cat`. The input limit applies after reading starts.
 - If allocating the display buffer fails, the CLI prints `<name not shown>` instead of the escaped file name.
 - Benchmark and stress growth loops rely on bounded constants and have no `SIZE_MAX / 2` guards; those unreachable paths are not tested.
