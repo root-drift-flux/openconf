@@ -77,12 +77,13 @@ Usage: openconf-check [--allow-duplicates] FILE [FILE...]
 - `-` reads standard input. It may appear at most once.
 - A file name in a diagnostic is printed unchanged when it is plain: not
   empty, not starting with `"`, and containing no ASCII control byte, no
-  UTF-8 encoded C1 control (`C2 80` to `C2 9F`), and no byte outside valid
-  UTF-8. Any other name is printed in double quotes with escapes: `\"`, `\\`,
-  `\n`, `\r`, `\t`, and `\xHH` (two uppercase hex digits) for every other
-  control byte, C1 control, Unicode bidi control (U+061C, U+200E, U+200F,
-  U+202A to U+202E, U+2066 to U+2069) or invalid UTF-8 byte. A backslash is
-  doubled only inside quotes, so a plain Windows path is printed as it was given.
+  UTF-8 encoded C1 control (`C2 80` to `C2 9F`), no Unicode format character
+  (general category Cf), no line or paragraph separator (U+2028, U+2029), and
+  no byte outside valid UTF-8. Any other name is printed in double quotes with
+  escapes: `\"`, `\\`, `\n`, `\r`, `\t`, and `\xHH` (two uppercase hex digits)
+  for every other control byte, C1 control, format character, line or
+  paragraph separator, or invalid UTF-8 byte. A backslash is doubled only
+  inside quotes, so a plain Windows path is printed as it was given.
 - A file whose name starts with `-` must be passed as `./-name`. The `--`
   end-of-options marker is not supported: any argument that starts with `-`,
   other than a lone `-`, is treated as an option and is a usage error.
@@ -193,7 +194,6 @@ active code page cannot be given on the command line.
 - A file opened through a FIFO blocks until a writer connects, like `cat`. The input limit applies after reading starts.
 - If allocating the display buffer fails, the CLI prints `<name not shown>` instead of the escaped file name.
 - Benchmark and stress growth loops rely on bounded constants and have no `SIZE_MAX / 2` guards; those unreachable paths are not tested.
-- Bidi controls are escaped, but other Unicode format characters that could affect display, such as zero-width characters, still print unchanged.
 
 ## Documentation
 

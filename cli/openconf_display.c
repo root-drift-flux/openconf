@@ -92,15 +92,37 @@ static uint32_t sequence_code_point(const unsigned char *p, size_t length)
 	       ((uint32_t)(p[2] & 0x3Fu) << 6) | (uint32_t)(p[3] & 0x3Fu);
 }
 
-/* Bidi controls can reorder how a file name is displayed in a terminal. */
-static int is_bidi_control(uint32_t code_point)
+/*
+ * Unicode format characters (general category Cf) and the line and paragraph
+ * separators can hide or reorder text in a file name, so every byte of their
+ * UTF-8 sequence is escaped like a C1 control. The ranges come from the
+ * Unicode character database.
+ */
+static int is_format_control(uint32_t code_point)
 {
-	if (code_point == 0x061Cu || code_point == 0x200Eu ||
-	    code_point == 0x200Fu)
-		return 1;
-	if (code_point >= 0x202Au && code_point <= 0x202Eu)
-		return 1;
-	return code_point >= 0x2066u && code_point <= 0x2069u;
+	static const struct {
+		uint32_t first;
+		uint32_t last;
+	} ranges[] = {
+		{0x00ADu, 0x00ADu},   {0x0600u, 0x0605u},
+		{0x061Cu, 0x061Cu},   {0x06DDu, 0x06DDu},
+		{0x070Fu, 0x070Fu},   {0x0890u, 0x0891u},
+		{0x08E2u, 0x08E2u},   {0x180Eu, 0x180Eu},
+		{0x200Bu, 0x200Fu},   {0x2028u, 0x202Eu},
+		{0x2060u, 0x2064u},   {0x2066u, 0x206Fu},
+		{0xFEFFu, 0xFEFFu},   {0xFFF9u, 0xFFFBu},
+		{0x110BDu, 0x110BDu}, {0x110CDu, 0x110CDu},
+		{0x13430u, 0x1343Fu}, {0x1BCA0u, 0x1BCA3u},
+		{0x1D173u, 0x1D17Au}, {0xE0001u, 0xE0001u},
+		{0xE0020u, 0xE007Fu},
+	};
+
+	for (size_t i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++) {
+		if (code_point >= ranges[i].first &&
+		    code_point <= ranges[i].last)
+			return 1;
+	}
+	return 0;
 }
 
 /* Classifies the piece at p and stores its byte count in *count. */
@@ -122,7 +144,7 @@ static enum display_piece classify_piece(const unsigned char *p,
 		*count = 2u;
 		return PIECE_BYTES;
 	}
-	if (is_bidi_control(sequence_code_point(p, length))) {
+	if (is_format_control(sequence_code_point(p, length))) {
 		*count = length;
 		return PIECE_BYTES;
 	}
