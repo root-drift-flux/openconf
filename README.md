@@ -192,7 +192,6 @@ active code page cannot be given on the command line.
 
 - A file opened through a FIFO blocks until a writer connects, like `cat`. The input limit applies after reading starts.
 - If allocating the display buffer fails, the CLI prints `<name not shown>` instead of the escaped file name.
-- Benchmark and stress growth loops rely on bounded constants and have no `SIZE_MAX / 2` guards; those unreachable paths are not tested.
 
 ## Documentation
 
