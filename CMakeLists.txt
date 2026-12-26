@@ -181,7 +181,8 @@ if(OPENCONF_BUILD_TESTS)
     target_compile_features(test_openconf_display PRIVATE c_std_11)
     target_include_directories(test_openconf_display PRIVATE cli)
     openconf_enable_warnings(test_openconf_display)
-    add_test(NAME openconf_display COMMAND test_openconf_display)
+    add_test(NAME openconf_display COMMAND test_openconf_display
+        ${CMAKE_CURRENT_BINARY_DIR})
 
     # Uses the same platform adapter as the executable, on every operating system.
     add_executable(test_openconf_platform tests/test_openconf_platform.c

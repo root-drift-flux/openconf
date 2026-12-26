@@ -135,7 +135,7 @@ test: $(TEST_TARGETS)
 	./test_openconf_model
 	./test_openconf_alloc
 	./test_openconf_cli .
-	./test_openconf_display
+	./test_openconf_display .
 	./test_openconf_platform .
 
 stress: $(STRESS_TARGET)
@@ -155,7 +155,7 @@ memcheck: $(TEST_TARGETS)
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_model
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_alloc
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_cli .
-	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_display
+	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_display .
 	valgrind --leak-check=full --error-exitcode=1 ./test_openconf_platform .
 
 sanitize:

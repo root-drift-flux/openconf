@@ -9,6 +9,7 @@
  */
 
 #include <stddef.h>
+#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,6 +35,14 @@ extern "C" {
  */
 size_t openconf_display_name_format(const char *name, char *out,
 				    size_t out_size);
+
+/*
+ * Writes the display form of name to stream in full, with the same escaping
+ * rules as openconf_display_name_format. Returns 0, or -1 when stream is NULL
+ * or the write failed. A failed write is also visible in the stream's error
+ * indicator.
+ */
+int openconf_display_name_write(FILE *stream, const char *name);
 
 #ifdef __cplusplus
 }

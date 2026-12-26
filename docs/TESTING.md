@@ -12,7 +12,7 @@ output of the code.
 | `test_openconf_model` | `openconf_model` | `tests/test_openconf_model.c` | Seeded generated valid documents checked against a model. A mutation pass inserts a known fault and checks the reported line and column, which are computed separately from the parser. |
 | `test_openconf_alloc` | `openconf_alloc` | `tests/test_openconf_alloc.c` | Allocation-failure sweep. Each allocation in openconf and in the openhash index is made to fail in turn. The test checks the error status and that nothing leaks. Also covers a long-key lookup and the entry-count limit. |
 | `test_openconf_cli` | `openconf_cli` | `tests/test_openconf_cli.c` | `openconf-check` behavior through an in-memory I/O adapter: file and stdin inputs, duplicates, `--allow-duplicates`, `--help`, `--version`, usage errors, write and read failures, error order, escaped file names in diagnostics, and exit codes. Also runs the real platform readers on real files at a 64-byte limit: the exact limit and one byte over. |
-| `test_openconf_display` | `openconf_display` | `tests/test_openconf_display.c` | File name display rules: plain names unchanged, quoting and escapes for controls, C1 controls, invalid UTF-8, leading quotes, and truncation with the full length returned. |
+| `test_openconf_display` | `openconf_display` | `tests/test_openconf_display.c` | File name display rules: plain names unchanged, quoting and escapes for controls, C1 controls, invalid UTF-8, leading quotes, truncation with the full length returned, and the streaming write path, which must produce the same bytes as the buffer formatter. |
 | `test_openconf_platform` | `openconf_platform` | `tests/test_openconf_platform.c` | The platform adapter on real files in the scratch directory: empty, 8191, 8192, 8193 and 20000 byte files, CRLF and 0x1A kept exactly, a missing file, a directory, invalid arguments, 2048 repeated reads to catch leaked streams, and the input limit at its exact size, one byte over, zero and SIZE_MAX. |
 | `openconf-check` (built executable) | `openconf_check_valid_fixture`, `openconf_check_invalid_fixture`, `openconf_check_missing_file`, `openconf_check_stdin_crlf` (all platforms); `openconf_check_devzero_file`, `openconf_check_devzero_stdin`, `openconf_check_fifo`, `openconf_check_full_stderr` (POSIX only) | `tests/cli_exit_check.cmake`, `tests/fifo_check.sh` | The built executable run through CTest: a valid fixture (exit 0), an invalid fixture (exit 1 and its diagnostic), a missing file (exit 2), and standard input with CRLF bytes (exit 0). On POSIX, `/dev/zero` as a file and as standard input must stop with `input too large` (exit 2), a FIFO holding an invalid line must be read and exit 1, and a failing standard error must raise a syntax error exit 1 to 2. CMake only. |
 | `test_openconf_stress` | `openconf_stress` | `tests/stress_openconf.c` | Generated document of 100,000 entries under both policies. Only built with `OPENCONF_BUILD_STRESS` or `make stress`. |
@@ -59,7 +59,7 @@ unless `OPENHASH_DIR` is set.
 Variables: `CC`, `WERROR=1` (adds `-Werror`), `OPENHASH_DIR`, `FUZZ_CC`
 (default `clang`), `FUZZ_TIME`, `BENCH_RUNS`, `STRESS_ARGS`.
 
-The platform test and the CLI tests take a scratch directory as their first
+The platform, CLI and display tests take a scratch directory as their first
 argument. The Makefile passes `.`, and CTest passes the build directory, so
 scratch files are never written to a system temporary directory.
 

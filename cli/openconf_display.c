@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "openconf_display.h"
@@ -9,6 +10,7 @@ struct display_sink {
 	char *out;
 	size_t out_size;
 	size_t length;
+	FILE *stream; /* when set, bytes go to the stream instead of out */
 };
 
 enum display_piece {
@@ -19,6 +21,12 @@ enum display_piece {
 
 static void sink_put(struct display_sink *sink, const char *text, size_t count)
 {
+	if (sink->stream != NULL) {
+		/* A failed write stays in the stream's error indicator. */
+		fwrite(text, 1u, count, sink->stream);
+		sink->length += count;
+		return;
+	}
 	for (size_t i = 0; i < count; i++) {
 		if (sink->out != NULL && sink->length + 1u < sink->out_size)
 			sink->out[sink->length] = text[i];
@@ -214,19 +222,27 @@ static void write_quoted(struct display_sink *sink, const char *name)
 	sink_put(sink, "\"", 1u);
 }
 
+/* Runs the shared classification and escaping into sink. */
+static size_t display_format(const char *name, struct display_sink *sink)
+{
+	if (name_is_plain(name))
+		sink_put(sink, name, strlen(name));
+	else
+		write_quoted(sink, name);
+	return sink->length;
+}
+
 size_t openconf_display_name_format(const char *name, char *out,
 				    size_t out_size)
 {
 	struct display_sink sink;
+
 	sink.out = out;
 	sink.out_size = out_size;
 	sink.length = 0u;
+	sink.stream = NULL;
 
-	if (name_is_plain(name)) {
-		sink_put(&sink, name, strlen(name));
-	} else {
-		write_quoted(&sink, name);
-	}
+	display_format(name, &sink);
 
 	if (out != NULL && out_size > 0u) {
 		size_t end =
@@ -234,4 +250,19 @@ size_t openconf_display_name_format(const char *name, char *out,
 		out[end] = '\0';
 	}
 	return sink.length;
+}
+
+int openconf_display_name_write(FILE *stream, const char *name)
+{
+	struct display_sink sink;
+
+	if (stream == NULL)
+		return -1;
+	sink.out = NULL;
+	sink.out_size = 0u;
+	sink.length = 0u;
+	sink.stream = stream;
+
+	display_format(name, &sink);
+	return ferror(stream) ? -1 : 0;
 }

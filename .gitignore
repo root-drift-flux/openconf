@@ -13,6 +13,7 @@ tags
 /openhash_dep.o
 /openconf_cli_out.tmp
 /openconf_cli_err.tmp
+/openconf_display_write.tmp
 *.o
 *.gc*
 /build/

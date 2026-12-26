@@ -208,10 +208,85 @@ static void check_truncation(void)
 	CHECK(one[0] == '\0');
 }
 
-int main(void)
+/*
+ * The write path streams to a file and produces exactly the bytes the buffer
+ * formatter produces, for a plain name, for one name holding every kind of
+ * escape, and for a long name that needs many writes. A stream that cannot be
+ * written fails, and a NULL stream is rejected.
+ */
+static void check_write_path(const char *dir)
 {
+	char long_name[512];
+	char expected[1024];
+	char got[1024];
+	char path[512];
+	size_t pos = 0;
+
+	/* "ab" and a control byte, repeated: quoted from end to end. */
+	for (int i = 0; i < 150; i++) {
+		long_name[pos++] = 'a';
+		long_name[pos++] = 'b';
+		long_name[pos++] = '\x01';
+	}
+	long_name[pos] = '\0';
+
+	const char *names[] = {
+		"plain.ini",
+		"odd\x01\"\x1b[2K\xc2\xad\xe2\x81\xa6\xff\"x.ini",
+		"C:\\dir\\caf\xc3\xa9.ini",
+		long_name,
+	};
+	snprintf(path, sizeof(path), "%s/openconf_display_write.tmp", dir);
+
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		const char *name = names[i];
+		size_t want = openconf_display_name_format(name, expected,
+							   sizeof(expected));
+		CHECK(want < sizeof(expected));
+		CHECK(want == strlen(expected));
+
+		FILE *stream = fopen(path, "wb");
+		CHECK(stream != NULL);
+		if (stream == NULL)
+			continue;
+		CHECK(openconf_display_name_write(stream, name) == 0);
+		CHECK(fclose(stream) == 0);
+
+		stream = fopen(path, "rb");
+		CHECK(stream != NULL);
+		if (stream != NULL) {
+			size_t got_len = fread(got, 1u, sizeof(got), stream);
+			CHECK(got_len == want);
+			if (got_len == want)
+				CHECK(memcmp(got, expected, want) == 0);
+			CHECK(fclose(stream) == 0);
+		}
+		remove(path);
+	}
+
+	/* A read-only stream fails the write and raises its error flag. */
+	FILE *creator = fopen(path, "wb");
+	CHECK(creator != NULL);
+	if (creator != NULL)
+		fclose(creator);
+	FILE *read_only = fopen(path, "rb");
+	CHECK(read_only != NULL);
+	if (read_only != NULL) {
+		CHECK(openconf_display_name_write(read_only, "x") == -1);
+		CHECK(ferror(read_only));
+		fclose(read_only);
+	}
+	remove(path);
+	CHECK(openconf_display_name_write(NULL, "x") == -1);
+}
+
+int main(int argc, char **argv)
+{
+	const char *dir = argc > 1 ? argv[1] : ".";
+
 	check_every_case();
 	check_truncation();
+	check_write_path(dir);
 
 	if (failures != 0) {
 		fprintf(stderr, "%d check(s) failed\n", failures);
