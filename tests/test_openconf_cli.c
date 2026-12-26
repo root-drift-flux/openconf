@@ -235,7 +235,7 @@ static void test_help_and_version(const char *dir)
 	int status = run_cli(&fs, dir, 2, version, out, sizeof(out), err,
 			     sizeof(err));
 	CHECK(status == 0);
-	CHECK(strcmp(out, "openconf 2.1.0\n") == 0);
+	CHECK(strcmp(out, "openconf 2.1.1\n") == 0);
 	CHECK(err[0] == '\0');
 
 	char *help[] = {"openconf-check", "--help", NULL};
