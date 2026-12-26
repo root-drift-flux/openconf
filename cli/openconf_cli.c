@@ -1,4 +1,3 @@
-#include <stdlib.h>
 #include <string.h>
 
 #include "openconf_cli.h"
@@ -40,23 +39,6 @@ static int cli_write_error_exit(const struct openconf_cli_io *io)
 	if (io->err != NULL)
 		fputs("openconf-check: write error\n", io->err);
 	return 2;
-}
-
-/*
- * Writes a file name for a diagnostic, escaped as openconf_display.h
- * describes.
- */
-static void cli_write_name(FILE *stream, const char *name)
-{
-	size_t length = openconf_display_name_format(name, NULL, 0u);
-	char *text = malloc(length + 1u);
-	if (text == NULL) {
-		fputs("<name not shown>", stream);
-		return;
-	}
-	openconf_display_name_format(name, text, length + 1u);
-	fputs(text, stream);
-	free(text);
 }
 
 static void cli_usage_error(const struct openconf_cli_io *io,
@@ -163,7 +145,7 @@ static void cli_check_input(const struct openconf_cli_io *io,
 
 	if (read_status != OPENCONF_PLATFORM_OK) {
 		if (io->err != NULL) {
-			cli_write_name(io->err, display_name);
+			openconf_display_name_write(io->err, display_name);
 			fprintf(io->err, ": error: %s\n",
 				read_error[0] != '\0' ? read_error
 						      : "read error");
@@ -183,7 +165,7 @@ static void cli_check_input(const struct openconf_cli_io *io,
 	} else if (parse_status == OC_SYNTAX_ERROR ||
 		   parse_status == OC_DUPLICATE_KEY) {
 		if (io->err != NULL) {
-			cli_write_name(io->err, display_name);
+			openconf_display_name_write(io->err, display_name);
 			fprintf(io->err, ":%zu:%zu: error: %s\n",
 				parse_error.line, parse_error.column,
 				parse_error.message);
@@ -200,7 +182,7 @@ static void cli_check_input(const struct openconf_cli_io *io,
 		else
 			message = openconf_status_string(parse_status);
 		if (io->err != NULL) {
-			cli_write_name(io->err, display_name);
+			openconf_display_name_write(io->err, display_name);
 			fprintf(io->err, ": error: %s\n", message);
 		}
 		cli_raise_on_stderr_error(io, exit_status);

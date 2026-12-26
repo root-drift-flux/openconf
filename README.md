@@ -191,7 +191,6 @@ active code page cannot be given on the command line.
 ## Needs improvement
 
 - A file opened through a FIFO blocks until a writer connects, like `cat`. The input limit applies after reading starts.
-- If allocating the display buffer fails, the CLI prints `<name not shown>` instead of the escaped file name.
 
 ## Documentation
 
