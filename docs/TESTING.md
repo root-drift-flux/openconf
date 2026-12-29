@@ -112,7 +112,7 @@ make fuzz OPENHASH_DIR=../openhash FUZZ_CC=clang FUZZ_TIME=10
 - `coverage`: GCC with `gcov` reports for the library and for the allocation
   test build, uploaded as an artifact.
 - `quality`: `make format-check`, `make tidy`, `make werror`.
-- `fuzzing`: `make fuzz FUZZ_CC=clang FUZZ_TIME=5`.
+- `fuzzing`: `make fuzz FUZZ_CC=clang FUZZ_TIME=60`.
 - `package-consumer`: installs openhash and openconf to a prefix, builds the C
   and C++ consumers, and runs the CLI smoke test.
 - `linux-32-bit`: `-m32` build and CTest.
